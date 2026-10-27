@@ -57,11 +57,17 @@
 
   document.querySelectorAll('[data-mt-story-audio]').forEach((audio) => {
     let completed = false;
+    let engaged = false;
     audio.addEventListener('play', () => {
       document.dispatchEvent(new CustomEvent('mt:podcast-play'));
       document.dispatchEvent(new CustomEvent('mt:intelligence-event', { detail: { name: 'podcast_play', metadata: { episode_title: audio.dataset.episodeTitle || '' } } }));
     });
     audio.addEventListener('timeupdate', () => {
+      const percent = audio.duration > 0 ? audio.currentTime / audio.duration * 100 : 0;
+      if (!engaged && (audio.currentTime >= 60 || percent >= 25)) {
+        engaged = true;
+        document.dispatchEvent(new CustomEvent('mt:intelligence-event', { detail: { name: 'podcast_engaged', metadata: { episode_title: audio.dataset.episodeTitle || '', progress_bucket: Math.max(25, Math.round(percent)) } } }));
+      }
       if (!completed && audio.duration > 0 && audio.currentTime / audio.duration >= 0.95) {
         completed = true;
         document.dispatchEvent(new CustomEvent('mt:intelligence-event', { detail: { name: 'podcast_complete', metadata: { episode_title: audio.dataset.episodeTitle || '', progress_bucket: 100 } } }));

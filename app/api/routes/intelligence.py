@@ -31,7 +31,7 @@ _collector_windows: dict[str, list[float]] = {}
 
 ALLOWED_EVENTS = {
     "site_page_view", "site_engaged", "site_outbound_click", "site_internal_journey",
-    "podcast_play", "podcast_pause", "podcast_progress", "podcast_complete",
+    "podcast_play", "podcast_pause", "podcast_progress", "podcast_engaged", "podcast_complete",
     "episode_discovered", "web_vital", "broken_link_seen", "seo_audit_result",
     "newsletter_subscribed",
 }

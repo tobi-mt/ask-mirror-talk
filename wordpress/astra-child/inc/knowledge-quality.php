@@ -233,6 +233,34 @@ function mirrortalk_command_recommendations($days = 30, $force = false) {
             if (!$matched && (int) $need['total'] >= 2) $queue[] = array('priority'=>82,'content'=>__('Site-wide audience need','astra-child'),'action'=>__('Create or strengthen a topic page','astra-child'),'evidence'=>sprintf(__('%d consented signals for “%s” with no strong matching page','astra-child'),$need['total'],$need['search_term']),'expected_impact'=>'High','url'=>admin_url('post-new.php?post_type=page'));
         }
     }
+    // Search and engagement data can be sparse on a young property. Verified
+    // quality findings are still actionable and must never leave the command
+    // centre looking empty while a repair backlog exists.
+    $quality = (array) get_option('mirrortalk_quality_guardian', array());
+    foreach (array_slice((array) ($quality['issues'] ?? array()), 0, 30) as $issue) {
+        $post_id = absint($issue['post_id'] ?? 0);
+        $severity = (string) ($issue['severity'] ?? 'medium');
+        $labels = array(
+            'broken_link' => __('Remove or replace the confirmed broken link', 'astra-child'),
+            'duplicate_h1' => __('Repair the source heading hierarchy', 'astra-child'),
+            'accessibility' => __('Repair the accessible media markup', 'astra-child'),
+            'mobile_overflow' => __('Repair the mobile overflow risk', 'astra-child'),
+            'orphan' => __('Add a relevant contextual internal path', 'astra-child'),
+            'thin_content' => __('Review and strengthen the answer depth', 'astra-child'),
+            'declining_search' => __('Refresh the page using verified search demand', 'astra-child'),
+            'runtime_failure' => __('Restore the failed public component', 'astra-child'),
+        );
+        $type = sanitize_key((string) ($issue['type'] ?? ''));
+        if (!isset($labels[$type])) continue;
+        $queue[] = array(
+            'priority' => $severity === 'high' ? 96 : 68,
+            'content' => (string) ($issue['content'] ?? __('Site quality', 'astra-child')),
+            'action' => $labels[$type],
+            'evidence' => (string) ($issue['detail'] ?? ''),
+            'expected_impact' => $severity === 'high' ? 'High' : 'Medium',
+            'url' => $post_id ? get_edit_post_link($post_id, '') : admin_url('admin.php?page=mirror-talk-intelligence#quality'),
+        );
+    }
     usort($queue,function($a,$b){return $b['priority']<=>$a['priority'];}); $queue=array_slice($queue,0,20); set_transient('mirrortalk_command_centre',$queue,6*HOUR_IN_SECONDS); return $queue;
 }
 
@@ -242,7 +270,10 @@ function mirrortalk_quality_scan($force = false) {
     foreach((array)get_option('mirrortalk_search_performance',array()) as $search_row){$search_url=esc_url_raw($search_row['page']??'');if($search_url)$search_urls[untrailingslashit($search_url)]=true;}
     foreach($posts as $post) if(preg_match_all('/href=["\']([^"\']+)["\']/i',$post->post_content,$links)) foreach($links[1] as $link){$id=url_to_postid($link);if($id)$inbound[$id]=($inbound[$id]??0)+1;}
     foreach($posts as $post){$plain=trim(wp_strip_all_tags(strip_shortcodes($post->post_content))); $word_count=str_word_count($plain); $h1=preg_match_all('/<h1\b/i',$post->post_content); $images=preg_match_all('/<img\b/i',$post->post_content);
-        if(!$images&&!has_post_thumbnail($post->ID))$issues[]=array('severity'=>'medium','type'=>'missing_visual','content'=>get_the_title($post),'detail'=>__('No featured or in-content image.','astra-child'),'post_id'=>$post->ID);
+        // The public templates and social metadata use a real, stable branded
+        // fallback. Do not report a false missing-visual defect when that
+        // fallback is active and valid.
+        if(!$images&&!has_post_thumbnail($post->ID)&&!function_exists('mirrortalk_fallback_visual'))$issues[]=array('severity'=>'medium','type'=>'missing_visual','content'=>get_the_title($post),'detail'=>__('No featured, in-content or branded fallback image.','astra-child'),'post_id'=>$post->ID);
         if($h1)$issues[]=array('severity'=>'high','type'=>'duplicate_h1','content'=>get_the_title($post),'detail'=>__('Body contains an H1; the presentation layer safely demotes it, but the source should be repaired.','astra-child'),'post_id'=>$post->ID);
         if($word_count<250)$issues[]=array('severity'=>'medium','type'=>'thin_content','content'=>get_the_title($post),'detail'=>sprintf(__('%d words; review whether it fully serves its purpose.','astra-child'),$word_count),'post_id'=>$post->ID);
         if($post->post_type==='post'&&strtotime($post->post_modified_gmt)<time()-2*YEAR_IN_SECONDS)$issues[]=array('severity'=>'low','type'=>'freshness','content'=>get_the_title($post),'detail'=>__('Not substantively reviewed in more than two years.','astra-child'),'post_id'=>$post->ID);

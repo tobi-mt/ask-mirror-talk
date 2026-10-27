@@ -7,7 +7,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-const MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.1.0';
+const MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.0';
 const MIRRORTALK_ELEMENTOR_MAX_RETRIES = 3;
 
 function mirrortalk_elementor_supported_widgets() {

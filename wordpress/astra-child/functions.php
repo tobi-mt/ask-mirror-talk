@@ -140,6 +140,7 @@ require_once get_stylesheet_directory() . '/inc/ai-visibility.php';
 require_once get_stylesheet_directory() . '/inc/intelligence-dashboard.php';
 require_once get_stylesheet_directory() . '/inc/seo-learning.php';
 require_once get_stylesheet_directory() . '/inc/knowledge-quality.php';
+require_once get_stylesheet_directory() . '/inc/health-autopilot.php';
 require_once get_stylesheet_directory() . '/inc/page-one-growth.php';
 require_once get_stylesheet_directory() . '/inc/intelligence-pipeline.php';
 require_once get_stylesheet_directory() . '/inc/editorial-composer.php';

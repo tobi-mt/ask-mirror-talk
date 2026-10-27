@@ -14,7 +14,7 @@
       return value;
     } catch (_) { return ''; }
   };
-  const aggregateEvents = new Set(['podcast_play', 'podcast_pause', 'podcast_progress', 'podcast_complete', 'episode_discovered']);
+  const aggregateEvents = new Set(['podcast_play', 'podcast_pause', 'podcast_progress', 'podcast_engaged', 'podcast_complete', 'episode_discovered']);
   const send = (eventName, metadata = {}) => {
     const granted = consent() === 'granted';
     if (!granted && !aggregateEvents.has(eventName)) return;
@@ -22,6 +22,10 @@
     if (granted) safeMetadata.device_id = deviceId();
     else delete safeMetadata.device_id;
     const body = JSON.stringify({ event_name: eventName, metadata: safeMetadata });
+    if (document.visibilityState === 'hidden' && navigator.sendBeacon) {
+      const queued = navigator.sendBeacon(config.endpoint, new Blob([body], { type: 'application/json' }));
+      if (queued) return;
+    }
     fetch(config.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
   };
   window.MirrorTalkTrack = send;
@@ -87,6 +91,7 @@
     if (!(audio instanceof HTMLMediaElement) || audio.matches('[data-mt-audio],[data-mt-story-audio]') || audio.dataset.mtIntelligenceBound) return;
     audio.dataset.mtIntelligenceBound = '1';
     const reported = new Set();
+    let engaged = false;
     const label = () => String(
       audio.dataset.episodeTitle ||
       audio.closest('.mt-listen-page__player')?.querySelector('[data-mt-listen-page-title]')?.textContent ||
@@ -99,6 +104,10 @@
     audio.addEventListener('play', () => send('podcast_play', { path: location.pathname, episode_title: label() }));
     audio.addEventListener('timeupdate', () => {
       const percent = progress();
+      if (!engaged && (audio.currentTime >= 60 || percent >= 25)) {
+        engaged = true;
+        send('podcast_engaged', { path: location.pathname, episode_title: label(), progress_bucket: Math.max(25, percent) });
+      }
       [25, 50, 75].forEach((bucket) => {
         if (percent >= bucket && !reported.has(bucket)) { reported.add(bucket); send('podcast_progress', { path: location.pathname, episode_title: label(), progress_bucket: bucket }); }
       });
@@ -109,11 +118,9 @@
     });
   };
   document.querySelectorAll('audio').forEach(instrumentAudio);
-  new MutationObserver((records) => records.forEach((record) => record.addedNodes.forEach((node) => {
-    if (!(node instanceof Element)) return;
-    if (node.matches('audio')) instrumentAudio(node);
-    node.querySelectorAll?.('audio').forEach(instrumentAudio);
-  }))).observe(document.documentElement, { childList: true, subtree: true });
+  // Covers dynamically inserted players without a subtree MutationObserver
+  // running during every DOM update and worsening interaction latency.
+  document.addEventListener('play', (event) => instrumentAudio(event.target), true);
 
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a[href]'); if (!link) return;

@@ -94,6 +94,7 @@
     let reflectionState = null;
     let resumeAfterReflection = false;
     let completionReported = false;
+    let engagementReported = false;
     const report = (name, metadata = {}) => window.dispatchEvent(new CustomEvent('mt:intelligence-event', {
       detail: { name, metadata: { episode_title: title.textContent.trim(), ...metadata } }
     }));
@@ -212,6 +213,7 @@
         title.textContent = episode.dataset.title;
         progressReported = new Set();
         completionReported = false;
+        engagementReported = false;
         loadLivingData(episode);
         report('episode_discovered', { episode_id: episode.dataset.episodeId || '' });
         if ('mediaSession' in navigator) {
@@ -386,6 +388,10 @@
     audio.addEventListener('timeupdate', () => {
       if (!audio.duration) return;
       const percent = audio.currentTime / audio.duration * 100;
+      if (!engagementReported && (audio.currentTime >= 60 || percent >= 25)) {
+        engagementReported = true;
+        report('podcast_engaged', { progress_bucket: Math.max(25, Math.round(percent)) });
+      }
       [25, 50, 75].forEach((bucket) => {
         if (percent >= bucket && !progressReported.has(bucket)) { progressReported.add(bucket); report('podcast_progress', { progress_bucket: bucket }); }
       });

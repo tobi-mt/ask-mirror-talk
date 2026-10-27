@@ -1211,7 +1211,7 @@ def test_editorial_composer_uses_complete_semantic_phrases():
 def test_elementor_migration_is_staged_verified_resumable_and_reversible():
     migration = (THEME_DIR / "inc" / "elementor-migration.php").read_text()
 
-    assert "MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.1.0'" in migration
+    assert "MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.0'" in migration
     assert "strpos($template,'elementor_')===0" in migration
     assert "mirrortalk_elementor_restore($post_id,true);mirrortalk_elementor_fail_stage" in migration
     assert "mirrortalk_elementor_prepare_candidate" in migration
@@ -1227,6 +1227,32 @@ def test_elementor_migration_is_staged_verified_resumable_and_reversible():
     assert "Exact queue and failure state" in migration
     assert "Ignored stale metadata" in migration
     assert "update_post_meta($post_id,'_mirrortalk_elementor_migrated'" in migration
+
+
+def test_health_autopilot_is_bounded_reversible_and_part_of_pipeline_health():
+    autopilot = (THEME_DIR / "inc" / "health-autopilot.php").read_text()
+    pipeline = (THEME_DIR / "inc" / "intelligence-pipeline.php").read_text()
+    functions = (THEME_DIR / "functions.php").read_text()
+
+    assert "inc/health-autopilot.php" in functions
+    assert "max(1, min(3" in autopilot
+    assert "_mirrortalk_health_autopilot_snapshot_" in autopilot
+    assert "wp_update_post" in autopilot
+    assert "mirrortalk_indexnow_queue_url" in autopilot
+    assert "mirrortalk_seo_cleanup_broken_links" in autopilot
+    assert "'quality','repairs','recommendations','knowledge'" in pipeline
+
+
+def test_listening_intelligence_records_meaningful_listens_and_uses_beacon_fallback():
+    intelligence = (THEME_DIR / "intelligence.js").read_text()
+    player = (THEME_DIR / "listen-connect.js").read_text()
+    dashboard = (THEME_DIR / "inc" / "intelligence-dashboard.php").read_text()
+
+    assert "podcast_engaged" in intelligence
+    assert "navigator.sendBeacon" in intelligence
+    assert "new MutationObserver" not in intelligence
+    assert "podcast_engaged" in player
+    assert "meaningful_listens" in dashboard
 
 
 def test_elementor_migration_repairs_known_quarantines_and_counts_provisional_jobs():

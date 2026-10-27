@@ -13,7 +13,7 @@ THEME = ROOT / "wordpress" / "astra-child"
 
 def local_checks():
     failures = []
-    required = ["header.php", "footer.php", "single.php", "page.php", "archive.php", "404.php", "listen.php", "listen-everywhere.js", "link-hub.php", "link-hub.css", "link-hub.js", "inc/link-hub.php", "inc/listen-everywhere.php", "inc/knowledge-quality.php", "inc/intelligence-pipeline.php", "inc/editorial-composer.php", "inc/rss-editorial-ingestion.php", "inc/editorial-presentations.php", "inc/page-one-growth.php"]
+    required = ["header.php", "footer.php", "single.php", "page.php", "archive.php", "404.php", "listen.php", "listen-everywhere.js", "link-hub.php", "link-hub.css", "link-hub.js", "inc/link-hub.php", "inc/listen-everywhere.php", "inc/knowledge-quality.php", "inc/intelligence-pipeline.php", "inc/health-autopilot.php", "inc/editorial-composer.php", "inc/rss-editorial-ingestion.php", "inc/editorial-presentations.php", "inc/page-one-growth.php"]
     for name in required:
         if not (THEME / name).exists():
             failures.append(f"missing {name}")
@@ -39,6 +39,9 @@ def local_checks():
         "unverified platforms hidden": "'enabled'=>0" in (THEME / "inc" / "listen-everywhere.php").read_text(),
         "pipeline stages isolated": all(marker in (THEME / "inc" / "intelligence-pipeline.php").read_text() for marker in ("intelligence_quality_stage", "intelligence_recommendations_stage", "intelligence_knowledge_stage")),
         "pipeline watchdog enabled": "mirrortalk_pipeline_watchdog" in (THEME / "inc" / "intelligence-pipeline.php").read_text(),
+        "pipeline requires corrective stage": "'quality','repairs','recommendations','knowledge'" in (THEME / "inc" / "intelligence-pipeline.php").read_text(),
+        "health repairs are reversible": "_mirrortalk_health_autopilot_snapshot_" in (THEME / "inc" / "health-autopilot.php").read_text(),
+        "health repair batches are bounded": "max(1, min(3" in (THEME / "inc" / "health-autopilot.php").read_text(),
         "RSS editorial pipeline loaded": "inc/rss-editorial-ingestion.php" in functions,
         "RSS drafts stay unpublished": "'post_status'=>'draft'" in (THEME / "inc" / "rss-editorial-ingestion.php").read_text(),
         "RSS background batches bounded": "MIRRORTALK_RSS_INGESTION_BATCH" in (THEME / "inc" / "rss-editorial-ingestion.php").read_text(),

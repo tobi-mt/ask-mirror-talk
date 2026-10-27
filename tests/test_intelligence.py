@@ -7,6 +7,7 @@ from fastapi import HTTPException
 def test_intelligence_collector_allowlists_events_and_metadata():
     assert "site_page_view" in ALLOWED_EVENTS
     assert "podcast_complete" in ALLOWED_EVENTS
+    assert "podcast_engaged" in ALLOWED_EVENTS
     assert "web_vital" in ALLOWED_EVENTS
     cleaned = _clean_metadata({"path": "/hello", "question": "private", "nested": {"no": "thanks"}})
     assert cleaned == {"path": "/hello"}

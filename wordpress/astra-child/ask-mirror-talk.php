@@ -35,7 +35,7 @@ function ask_mirror_talk_shortcode() {
         <div class="amt-heading-row">
             <div class="amt-heading-copy">
                 <p class="amt-heading-kicker">A grounded reflection space</p>
-                <h1>Ask Mirror Talk</h1>
+                <h2>Ask Mirror Talk</h2>
                 <p class="amt-heading-subtitle">Ask what is on your heart. Receive a thoughtful response grounded in real Mirror Talk conversations.</p>
             </div>
             <div class="amt-heading-controls">

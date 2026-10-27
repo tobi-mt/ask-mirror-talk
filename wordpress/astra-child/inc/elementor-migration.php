@@ -7,7 +7,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-const MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.2';
+const MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.3';
 const MIRRORTALK_ELEMENTOR_MAX_RETRIES = 3;
 
 function mirrortalk_elementor_supported_widgets() {
@@ -224,13 +224,13 @@ function mirrortalk_elementor_convert_custom_html($html,&$report){
     if(preg_match('/<(?:form|input|textarea|select)\b/i',$html)){$newsletter=(bool)preg_match('/newsletter|subscribe|mailchimp/i',$html);$report[]=$newsletter?'html_to_newsletter':'html_to_contact';return'<!-- wp:shortcode -->['.($newsletter?'mirror_talk_newsletter':'mirror_talk_contact').']<!-- /wp:shortcode -->';}
     if(preg_match('/<iframe\b[^>]*\bsrc=["\']([^"\']+)["\']/i',$html,$m)){$url=esc_url_raw(html_entity_decode($m[1]));if($url){$host=(string)wp_parse_url($url,PHP_URL_HOST);$report[]='iframe_to_safe_link';return'<!-- wp:group {"className":"mt-migrated-feature"} --><div class="wp-block-group mt-migrated-feature"><h3>'.esc_html__('Continue with this trusted resource','astra-child').'</h3><p>'.esc_html(sprintf(__('This embedded experience is provided by %s and now opens only when you choose it.','astra-child'),$host?:__('an external service','astra-child'))).'</p><p><a class="mt-button" href="'.esc_url($url).'" target="_blank" rel="noopener">'.esc_html__('Open resource','astra-child').'</a></p></div><!-- /wp:group -->';}}
     $had_script=(bool)preg_match('/<(?:script|object|embed)\b/i',$html);$safe=wp_kses_post($html);if(trim(wp_strip_all_tags($safe))!==''||preg_match('/<a\b/i',$safe)){$report[]=$had_script?'script_removed_content_preserved':'safe_html';return'<!-- wp:html -->'.$safe.'<!-- /wp:html -->';}
-    $report[]='unsafe_html_archived';return'<!-- wp:group {"className":"mt-migrated-feature"} --><div class="wp-block-group mt-migrated-feature"><p>'.esc_html__('An obsolete external component was safely removed during the site migration.','astra-child').'</p></div><!-- /wp:group -->';
+    $report[]='unsafe_html_removed';return'';
 }
 
 function mirrortalk_elementor_generic_fallback($type,$settings,&$report){
     $texts=array();$links=array();$images=array();$walk=function($value,$key='')use(&$walk,&$texts,&$links,&$images){if(is_array($value)){foreach($value as$k=>$v)$walk($v,(string)$k);return;}if(!is_scalar($value))return;$value=trim((string)$value);if($value===''||strlen($value)>5000)return;if(filter_var($value,FILTER_VALIDATE_URL)){if(preg_match('/\.(?:jpe?g|png|webp|gif)(?:\?.*)?$/i',$value))$images[]=$value;else$links[]=$value;return;}if(preg_match('/(?:title|text|description|content|caption|name|heading)/i',$key)){ $plain=trim(wp_strip_all_tags($value));if(strlen($plain)>=2)$texts[]=$plain;}};$walk($settings);
     $texts=array_slice(array_values(array_unique($texts)),0,8);$links=array_slice(array_values(array_unique($links)),0,5);$images=array_slice(array_values(array_unique($images)),0,6);$body='';foreach($images as$image)$body.='<figure class="wp-block-image"><img src="'.esc_url($image).'" alt=""></figure>';foreach($texts as$i=>$text)$body.=($i===0?'<h3>'.esc_html($text).'</h3>':'<p>'.esc_html($text).'</p>');foreach($links as$link)$body.='<p><a href="'.esc_url($link).'">'.esc_html__('Open the referenced resource','astra-child').'</a></p>';
-    if($body==='')$body='<p>'.esc_html__('A retired presentation component contained no public editorial content.','astra-child').'</p>';$report[]='fallback:'.sanitize_key($type);return'<!-- wp:group {"className":"mt-migrated-feature"} --><div class="wp-block-group mt-migrated-feature">'.$body.'</div><!-- /wp:group -->';
+    if($body===''){$report[]='empty_fallback_removed:'.sanitize_key($type);return'';}$report[]='fallback:'.sanitize_key($type);return'<!-- wp:group {"className":"mt-migrated-feature"} --><div class="wp-block-group mt-migrated-feature">'.$body.'</div><!-- /wp:group -->';
 }
 
 function mirrortalk_elementor_convert_elements($elements, &$report) {
@@ -248,7 +248,8 @@ function mirrortalk_elementor_conversion($post_id) {
     $raw = (string)get_post_meta($post_id, '_elementor_data', true); $data=json_decode($raw, true); $report=array();
     if (!is_array($data)) {
         $existing=(string)get_post_field('post_content',$post_id);$report[]='invalid_elementor_data_recovered';
-        $content=trim($existing)!==''?$existing:'<!-- wp:paragraph --><p>'.esc_html__('This archived page contained no recoverable public editorial content.','astra-child').'</p><!-- /wp:paragraph -->';
+        if(trim($existing)==='')return new WP_Error('empty_invalid_elementor_source',__('The archived component contains no recoverable editorial content.','astra-child'));
+        $content=$existing;
         return array('content'=>$content,'report'=>$report,'hash'=>hash('sha256',$raw));
     }
     $content = mirrortalk_elementor_convert_elements($data, $report);
@@ -557,7 +558,7 @@ add_action('mirrortalk_elementor_dashboard_refresh',function(){mirrortalk_runtim
 
 function mirrortalk_elementor_expand_template_shortcodes(){
     global $wpdb;$posts=$wpdb->get_results("SELECT ID,post_content FROM {$wpdb->posts} WHERE post_type IN ('post','page') AND post_status NOT IN ('trash','auto-draft') AND post_content LIKE '%[elementor-template%'");$changed=0;
-    foreach((array)$posts as$post){$original=(string)$post->post_content;$content=preg_replace_callback('/\[elementor-template\s+[^\]]*id=["\']?(\d+)["\']?[^\]]*\]/i',function($m){$conversion=mirrortalk_elementor_conversion(absint($m[1]));return is_wp_error($conversion)?'<div class="mt-migrated-feature"><p>'.esc_html__('An obsolete reusable layout was safely retired.','astra-child').'</p></div>':$conversion['content'];},$original);if($content===$original)continue;update_post_meta($post->ID,'_mirrortalk_elementor_shortcode_snapshot',array('time'=>time(),'content'=>$original,'checksum'=>hash('sha256',$original)));$result=wp_update_post(array('ID'=>$post->ID,'post_content'=>$content),true);if(!is_wp_error($result))$changed++;}
+    foreach((array)$posts as$post){$original=(string)$post->post_content;$content=preg_replace_callback('/\[elementor-template\s+[^\]]*id=["\']?(\d+)["\']?[^\]]*\]/i',function($m){$conversion=mirrortalk_elementor_conversion(absint($m[1]));return is_wp_error($conversion)?'':$conversion['content'];},$original);if($content===$original)continue;update_post_meta($post->ID,'_mirrortalk_elementor_shortcode_snapshot',array('time'=>time(),'content'=>$original,'checksum'=>hash('sha256',$original)));$result=wp_update_post(array('ID'=>$post->ID,'post_content'=>$content),true);if(!is_wp_error($result))$changed++;}
     return $changed;
 }
 
@@ -586,6 +587,54 @@ function mirrortalk_elementor_retire_templates(){
 function mirrortalk_elementor_restore_templates(){
     $snapshots=(array)get_option('mirrortalk_elementor_template_snapshots',array());$restored=0;foreach($snapshots as$id=>$snapshot){$result=wp_update_post(array('ID'=>absint($id),'post_status'=>sanitize_key($snapshot['status']??'draft'),'post_content'=>(string)($snapshot['content']??'')),true);if(is_wp_error($result))continue;update_post_meta(absint($id),'_elementor_data',$snapshot['data']??'');$restored++;}if($restored)delete_option('mirrortalk_elementor_template_snapshots');return$restored;
 }
+
+/**
+ * Migration diagnostics must never become public editorial copy. Older
+ * releases emitted these exact sentences when an Elementor widget contained
+ * no recoverable content. Remove only these engine-owned markers and preserve
+ * every surrounding word, block and shortcode.
+ */
+function mirrortalk_elementor_placeholder_phrases(){
+    return array_values(array_unique(array(
+        'A retired presentation component contained no public editorial content.',
+        'An obsolete external component was safely removed during the site migration.',
+        'An obsolete reusable layout was safely retired.',
+        'This archived page contained no recoverable public editorial content.',
+    )));
+}
+
+function mirrortalk_elementor_strip_placeholders($content){
+    $content=(string)$content;
+    foreach(mirrortalk_elementor_placeholder_phrases()as$phrase){
+        $quoted=preg_quote($phrase,'#');
+        $content=preg_replace('#<!--\s+wp:group\b.*?-->\s*<div\b[^>]*\bmt-migrated-feature\b[^>]*>\s*<p[^>]*>\s*'.$quoted.'\s*</p>\s*</div>\s*<!--\s+/wp:group\s+-->#is','',$content);
+        $content=preg_replace('#<div\b[^>]*\bmt-migrated-feature\b[^>]*>\s*<p[^>]*>\s*'.$quoted.'\s*</p>\s*</div>#is','',$content);
+        $content=preg_replace('#<!--\s+wp:paragraph\b.*?-->\s*<p[^>]*>\s*'.$quoted.'\s*</p>\s*<!--\s+/wp:paragraph\s+-->#is','',$content);
+        $content=preg_replace('#<p[^>]*>\s*'.$quoted.'\s*</p>#is','',$content);
+    }
+    return trim(preg_replace('/\n{3,}/',"\n\n",$content));
+}
+
+// Immediate presentation guard while the bounded source cleanup works.
+add_filter('the_content','mirrortalk_elementor_strip_placeholders',7);
+
+function mirrortalk_elementor_cleanup_placeholders($limit=10){
+    global$wpdb;$limit=max(1,min(20,absint($limit)));$version=MIRRORTALK_ELEMENTOR_MIGRATION_VERSION;$conditions=array();
+    foreach(mirrortalk_elementor_placeholder_phrases()as$phrase)$conditions[]=$wpdb->prepare('p.post_content LIKE %s','%'.$wpdb->esc_like($phrase).'%');
+    $where=implode(' OR ',$conditions);$ids=$wpdb->get_col($wpdb->prepare("SELECT p.ID FROM {$wpdb->posts} p LEFT JOIN {$wpdb->postmeta} done ON done.post_id=p.ID AND done.meta_key='_mirrortalk_elementor_placeholder_cleanup' WHERE p.post_type IN ('post','page') AND p.post_status IN ('publish','future','draft','pending','private') AND (done.meta_value IS NULL OR done.meta_value<>%s) AND ({$where}) ORDER BY p.ID ASC LIMIT %d",$version,$limit));
+    $checked=0;$cleaned=0;$hidden_only=0;
+    foreach((array)$ids as$post_id){$post_id=absint($post_id);$original=(string)get_post_field('post_content',$post_id);$content=mirrortalk_elementor_strip_placeholders($original);$checked++;
+        if($content!==$original){$meaningful=str_word_count(wp_strip_all_tags(strip_shortcodes($content)))>=5;
+            if($meaningful){update_post_meta($post_id,'_mirrortalk_elementor_placeholder_snapshot_'.$version,array('time'=>time(),'content'=>$original,'hash'=>hash('sha256',$original)));$result=wp_update_post(wp_slash(array('ID'=>$post_id,'post_content'=>$content)),true);if(!is_wp_error($result)){$cleaned++;mirrortalk_elementor_audit($post_id,'reader_placeholder_removed',array('version'=>$version));if(function_exists('mirrortalk_indexnow_queue_url')&&get_post_status($post_id)==='publish')mirrortalk_indexnow_queue_url(get_permalink($post_id));}}
+            else{$hidden_only++;mirrortalk_elementor_audit($post_id,'reader_placeholder_hidden',array('reason'=>'no_other_meaningful_source_content'));}
+        }
+        update_post_meta($post_id,'_mirrortalk_elementor_placeholder_cleanup',$version);
+    }
+    $remaining=(int)$wpdb->get_var("SELECT COUNT(DISTINCT p.ID) FROM {$wpdb->posts} p LEFT JOIN {$wpdb->postmeta} done ON done.post_id=p.ID AND done.meta_key='_mirrortalk_elementor_placeholder_cleanup' WHERE p.post_type IN ('post','page') AND p.post_status IN ('publish','future','draft','pending','private') AND (done.meta_value IS NULL OR done.meta_value<>".$wpdb->prepare('%s',$version).") AND ({$where})");
+    $result=array('time'=>time(),'checked'=>$checked,'cleaned'=>$cleaned,'hidden_only'=>$hidden_only,'remaining'=>$remaining);update_option('mirrortalk_elementor_placeholder_cleanup_last',$result,false);
+    if($remaining>0)mirrortalk_runtime_queue('mirrortalk_elementor_cleanup_placeholders_continue',array(),45);return$result;
+}
+add_action('mirrortalk_elementor_cleanup_placeholders_continue',function(){mirrortalk_runtime_run('elementor_placeholder_cleanup',function(){return mirrortalk_elementor_cleanup_placeholders(10);},10*MINUTE_IN_SECONDS);});
 
 function mirrortalk_elementor_resolve_residuals(){
     $result=array('expanded'=>mirrortalk_elementor_expand_template_shortcodes(),'retired'=>mirrortalk_elementor_retire_templates());
@@ -661,7 +710,7 @@ add_action('mirrortalk_elementor_cleanup_stale',function(){mirrortalk_runtime_ru
 function mirrortalk_elementor_upgrade_bootstrap(){
     if(get_option('mirrortalk_elementor_migration_release')===MIRRORTALK_ELEMENTOR_MIGRATION_VERSION)return;
     update_option('mirrortalk_elementor_migration_release',MIRRORTALK_ELEMENTOR_MIGRATION_VERSION,false);update_option('mirrortalk_elementor_auto_migration',1,false);
-    if(!wp_next_scheduled('mirrortalk_elementor_cleanup_stale'))wp_schedule_single_event(time()+20,'mirrortalk_elementor_cleanup_stale');if(!wp_next_scheduled('mirrortalk_elementor_dashboard_refresh'))wp_schedule_single_event(time()+30,'mirrortalk_elementor_dashboard_refresh');if(!wp_next_scheduled('mirrortalk_elementor_auto_batch'))wp_schedule_single_event(time()+MINUTE_IN_SECONDS,'mirrortalk_elementor_auto_batch');
+    if(!wp_next_scheduled('mirrortalk_elementor_cleanup_stale'))wp_schedule_single_event(time()+20,'mirrortalk_elementor_cleanup_stale');if(!wp_next_scheduled('mirrortalk_elementor_dashboard_refresh'))wp_schedule_single_event(time()+30,'mirrortalk_elementor_dashboard_refresh');if(!wp_next_scheduled('mirrortalk_elementor_cleanup_placeholders_continue'))wp_schedule_single_event(time()+40,'mirrortalk_elementor_cleanup_placeholders_continue');if(!wp_next_scheduled('mirrortalk_elementor_auto_batch'))wp_schedule_single_event(time()+MINUTE_IN_SECONDS,'mirrortalk_elementor_auto_batch');
 }
 add_action('after_setup_theme','mirrortalk_elementor_upgrade_bootstrap',50);
 

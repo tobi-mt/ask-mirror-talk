@@ -709,7 +709,8 @@ def test_owned_home_blog_and_authoritative_head_do_not_depend_on_wp_configuratio
     assert "home_url('/blog/')" in seo
     assert "mirrortalk_streamline_owned_home_assets" in functions
     assert "jetpack-block-podcast-player" in functions
-    assert "<h1>Ask Mirror Talk</h1>" in ask
+    assert "<h2>Ask Mirror Talk</h2>" in ask
+    assert "<h1>Ask Mirror Talk</h1>" not in ask
 
 
 def test_ask_route_has_one_owned_truthful_onboarding_surface():
@@ -1211,7 +1212,7 @@ def test_editorial_composer_uses_complete_semantic_phrases():
 def test_elementor_migration_is_staged_verified_resumable_and_reversible():
     migration = (THEME_DIR / "inc" / "elementor-migration.php").read_text()
 
-    assert "MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.2'" in migration
+    assert "MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.3'" in migration
     assert "strpos($template,'elementor_')===0" in migration
     assert "mirrortalk_elementor_restore($post_id,true);mirrortalk_elementor_fail_stage" in migration
     assert "mirrortalk_elementor_prepare_candidate" in migration
@@ -1296,6 +1297,19 @@ def test_elementor_template_retirement_is_reference_guarded():
     assert "template_retirement_deferred" in migration
     assert "verified_unreferenced" in migration
     assert "mirrortalk_elementor_residual_dependencies(true)" in migration
+
+
+def test_elementor_internal_placeholders_never_become_reader_content():
+    migration = (THEME_DIR / "inc" / "elementor-migration.php").read_text()
+
+    assert "function mirrortalk_elementor_strip_placeholders" in migration
+    assert "add_filter('the_content','mirrortalk_elementor_strip_placeholders',7)" in migration
+    assert "function mirrortalk_elementor_cleanup_placeholders" in migration
+    assert "_mirrortalk_elementor_placeholder_snapshot_" in migration
+    assert "reader_placeholder_removed" in migration
+    assert "empty_fallback_removed:" in migration
+    assert "unsafe_html_removed" in migration
+    assert "mirrortalk_elementor_cleanup_placeholders_continue" in migration
 
 
 def test_editorial_composer_has_governed_corrections_and_audit_ledger():

@@ -2,7 +2,23 @@
 /** Meaning-preserving, reversible repairs run only in bounded background work. */
 if (!defined('ABSPATH')) exit;
 
+// Retain the 8.36.0 marker so this corrective release resumes the existing
+// queue instead of needlessly reprocessing documents that already passed.
 define('MIRRORTALK_HEALTH_AUTOPILOT_VERSION', '1.0.0');
+
+function mirrortalk_health_autopilot_remaining() {
+    global $wpdb;
+    $version = MIRRORTALK_HEALTH_AUTOPILOT_VERSION;
+    return (int) $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(DISTINCT p.ID) FROM {$wpdb->posts} p
+         LEFT JOIN {$wpdb->postmeta} done ON done.post_id=p.ID AND done.meta_key='_mirrortalk_health_autopilot_version'
+         LEFT JOIN {$wpdb->postmeta} elementor ON elementor.post_id=p.ID AND elementor.meta_key='_elementor_data' AND LENGTH(TRIM(elementor.meta_value))>4 AND TRIM(elementor.meta_value) NOT IN ('[]','null','{}')
+         LEFT JOIN {$wpdb->postmeta} migrated ON migrated.post_id=p.ID AND migrated.meta_key='_mirrortalk_elementor_migrated'
+         WHERE p.post_type IN ('post','page') AND p.post_status IN ('publish','future','draft')
+           AND (done.meta_value IS NULL OR done.meta_value<>%s)
+           AND (elementor.post_id IS NULL OR migrated.post_id IS NOT NULL)", $version
+    ));
+}
 
 function mirrortalk_health_autopilot_repair_content($post_id, $content) {
     $content = (string) $content;
@@ -33,8 +49,10 @@ function mirrortalk_health_autopilot_batch($limit = 2) {
         "SELECT p.ID FROM {$wpdb->posts} p
          LEFT JOIN {$wpdb->postmeta} done ON done.post_id=p.ID AND done.meta_key='_mirrortalk_health_autopilot_version'
          LEFT JOIN {$wpdb->postmeta} elementor ON elementor.post_id=p.ID AND elementor.meta_key='_elementor_data' AND LENGTH(TRIM(elementor.meta_value))>4 AND TRIM(elementor.meta_value) NOT IN ('[]','null','{}')
+         LEFT JOIN {$wpdb->postmeta} migrated ON migrated.post_id=p.ID AND migrated.meta_key='_mirrortalk_elementor_migrated'
          WHERE p.post_type IN ('post','page') AND p.post_status IN ('publish','future','draft')
-           AND (done.meta_value IS NULL OR done.meta_value<>%s) AND elementor.post_id IS NULL
+           AND (done.meta_value IS NULL OR done.meta_value<>%s)
+           AND (elementor.post_id IS NULL OR migrated.post_id IS NOT NULL)
          ORDER BY p.post_modified_gmt DESC LIMIT %d", $version, $limit
     ));
     $checked = 0; $repaired = 0; $log = (array) get_option('mirrortalk_health_autopilot_log', array());
@@ -64,14 +82,25 @@ function mirrortalk_health_autopilot_batch($limit = 2) {
         $log[] = array('time'=>time(),'post_id'=>$post_id,'changed'=>$after!==$before,'actions'=>$actions);
     }
     update_option('mirrortalk_health_autopilot_log', array_slice($log, -200), false);
-    update_option('mirrortalk_health_autopilot_last', array('time'=>time(),'checked'=>$checked,'repaired'=>$repaired), false);
-    if (count($ids) === $limit) mirrortalk_runtime_queue('mirrortalk_health_autopilot_continue', array(), 90);
+    $remaining = mirrortalk_health_autopilot_remaining();
+    update_option('mirrortalk_health_autopilot_last', array('time'=>time(),'checked'=>$checked,'repaired'=>$repaired,'remaining'=>$remaining), false);
+    if ($remaining > 0) mirrortalk_runtime_queue('mirrortalk_health_autopilot_continue', array(), 90);
     mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 20);
-    return array('checked'=>$checked,'counts'=>array('repaired'=>$repaired));
+    return array('checked'=>$checked,'remaining'=>$remaining,'counts'=>array('repaired'=>$repaired));
 }
 
 add_action('mirrortalk_health_autopilot_continue', function () {
-    return mirrortalk_runtime_run('health_autopilot_continue', 'mirrortalk_health_autopilot_batch', 10 * MINUTE_IN_SECONDS);
+    $result = mirrortalk_runtime_run('health_autopilot_continue', 'mirrortalk_health_autopilot_batch', 10 * MINUTE_IN_SECONDS);
+    if (function_exists('mirrortalk_pipeline_set_stage') && !is_wp_error($result)) {
+        $remaining = (int) ($result['remaining'] ?? 0);
+        $detail = wp_json_encode(array_intersect_key((array) $result, array_flip(array('checked','remaining','counts'))));
+        mirrortalk_pipeline_set_stage('repairs', $remaining > 0 ? 'running' : 'complete', $detail);
+        if ($remaining === 0) {
+            if (function_exists('mirrortalk_quality_scan')) mirrortalk_quality_scan(true);
+            mirrortalk_runtime_queue('mirrortalk_intelligence_recommendations_stage', array(), 5);
+        }
+    }
+    return $result;
 });
 
 function mirrortalk_health_autopilot_bootstrap() {

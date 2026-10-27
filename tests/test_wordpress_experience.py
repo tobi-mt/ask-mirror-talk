@@ -1211,7 +1211,7 @@ def test_editorial_composer_uses_complete_semantic_phrases():
 def test_elementor_migration_is_staged_verified_resumable_and_reversible():
     migration = (THEME_DIR / "inc" / "elementor-migration.php").read_text()
 
-    assert "MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.0'" in migration
+    assert "MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.1'" in migration
     assert "strpos($template,'elementor_')===0" in migration
     assert "mirrortalk_elementor_restore($post_id,true);mirrortalk_elementor_fail_stage" in migration
     assert "mirrortalk_elementor_prepare_candidate" in migration
@@ -1240,7 +1240,12 @@ def test_health_autopilot_is_bounded_reversible_and_part_of_pipeline_health():
     assert "wp_update_post" in autopilot
     assert "mirrortalk_indexnow_queue_url" in autopilot
     assert "mirrortalk_seo_cleanup_broken_links" in autopilot
+    assert "mirrortalk_health_autopilot_remaining" in autopilot
+    assert "'_mirrortalk_elementor_migrated'" in autopilot
+    assert "'remaining'=>$remaining" in autopilot
     assert "'quality','repairs','recommendations','knowledge'" in pipeline
+    assert "'mirrortalk_health_autopilot_continue'" in pipeline
+    assert "$health['remaining']>0?'Repairing'" in pipeline
 
 
 def test_listening_intelligence_records_meaningful_listens_and_uses_beacon_fallback():
@@ -1260,6 +1265,8 @@ def test_elementor_migration_repairs_known_quarantines_and_counts_provisional_jo
 
     assert "function mirrortalk_elementor_repair_quarantined" in migration
     assert "automatic-repair-heading" in migration
+    assert "automatic-repair-preview-token" in migration
+    assert "preview_token_missing" in migration
     assert "legacy_snapshot_recheck" in migration
     assert "_mirrortalk_elementor_repair_version" in migration
     assert "job.meta_key='_mirrortalk_elementor_job'" in migration

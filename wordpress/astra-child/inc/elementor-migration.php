@@ -7,7 +7,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-const MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.0';
+const MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.1';
 const MIRRORTALK_ELEMENTOR_MAX_RETRIES = 3;
 
 function mirrortalk_elementor_supported_widgets() {
@@ -599,9 +599,10 @@ function mirrortalk_elementor_repair_quarantined($limit=5){
         if((string)get_post_meta($post_id,'_mirrortalk_elementor_repair_version',true)===MIRRORTALK_ELEMENTOR_MIGRATION_VERSION)continue;
         update_post_meta($post_id,'_mirrortalk_elementor_repair_version',MIRRORTALK_ELEMENTOR_MIGRATION_VERSION);
         $error=strtolower((string)($job['last_error']??''));$stage=sanitize_key((string)($job['failed_stage']??''));
-        if(strpos($error,'heading_level_jump')!==false&&trim((string)get_post_meta($post_id,'_elementor_data',true))!==''){
+        if((strpos($error,'heading_level_jump')!==false||($stage==='preview'&&strpos($error,'preview_token_missing')!==false))&&trim((string)get_post_meta($post_id,'_elementor_data',true))!==''){
             delete_post_meta($post_id,'_mirrortalk_elementor_candidate');delete_transient('mirrortalk_elementor_preview_'.$post_id);
-            $result=mirrortalk_elementor_queue_document($post_id,'automatic-repair-heading');if(!is_wp_error($result)){$repaired++;continue;}
+            $source=strpos($error,'preview_token_missing')!==false?'automatic-repair-preview-token':'automatic-repair-heading';
+            $result=mirrortalk_elementor_queue_document($post_id,$source);if(!is_wp_error($result)){$repaired++;continue;}
         }
         if($stage==='live'&&strpos($error,'snapshot failed its integrity check')!==false){
             $provisional=(array)get_post_meta($post_id,'_mirrortalk_elementor_provisional',true);

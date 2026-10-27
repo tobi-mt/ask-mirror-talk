@@ -80,7 +80,7 @@ function mirrortalk_pipeline_health() {
     global $wpdb;$state=mirrortalk_pipeline_state();$table=function_exists('mirrortalk_intelligence_table')?mirrortalk_intelligence_table():'';
     $table_ok=$table&&$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$table))===$table;
     $last_event=$table_ok?(string)$wpdb->get_var("SELECT MAX(occurred_at) FROM {$table}"):'';$cron=array();
-    foreach(array('mirrortalk_intelligence_quality_stage','mirrortalk_intelligence_repairs_stage','mirrortalk_intelligence_recommendations_stage','mirrortalk_intelligence_knowledge_stage','mirrortalk_health_autopilot_continue','mirrortalk_seo_cleanup_broken_links') as $hook){$next=wp_next_scheduled($hook);if($next)$cron[$hook]=$next;}
+    foreach(array('mirrortalk_intelligence_quality_stage','mirrortalk_intelligence_repairs_stage','mirrortalk_intelligence_recommendations_stage','mirrortalk_intelligence_knowledge_stage','mirrortalk_health_autopilot_continue','mirrortalk_seo_cleanup_broken_links','mirrortalk_seo_cleanup_broken_links_continue') as $hook){$next=wp_next_scheduled($hook);if($next)$cron[$hook]=$next;}
     $quality=(array)get_option('mirrortalk_quality_guardian',array());$high=(int)(($quality['counts']['high']??0));
     $autopilot=(array)get_option('mirrortalk_health_autopilot_last',array());$remaining=(int)($autopilot['remaining']??0);
     return array('state'=>$state,'table_ok'=>$table_ok,'last_event'=>$last_event,'scheduled'=>$cron,'fresh'=>!empty($state['completed_at'])&&(int)$state['completed_at']>time()-DAY_IN_SECONDS,'high'=>$high,'remaining'=>$remaining);

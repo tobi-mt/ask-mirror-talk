@@ -261,7 +261,13 @@ function mirrortalk_command_recommendations($days = 30, $force = false) {
             'url' => $post_id ? get_edit_post_link($post_id, '') : admin_url('admin.php?page=mirror-talk-intelligence#quality'),
         );
     }
-    usort($queue,function($a,$b){return $b['priority']<=>$a['priority'];}); $queue=array_slice($queue,0,20); set_transient('mirrortalk_command_centre',$queue,6*HOUR_IN_SECONDS); return $queue;
+    usort($queue,function($a,$b){return $b['priority']<=>$a['priority'];}); $queue=array_slice($queue,0,20);
+    // Composer and crawler jobs deliberately invalidate the short-lived cache
+    // while they change evidence. Keep the last completed recommendation set
+    // as a durable snapshot so the dashboard never flashes an empty state
+    // between that invalidation and the next bounded pipeline run.
+    update_option('mirrortalk_command_centre_snapshot',array('time'=>time(),'days'=>absint($days),'items'=>$queue),false);
+    set_transient('mirrortalk_command_centre',$queue,6*HOUR_IN_SECONDS); return $queue;
 }
 
 function mirrortalk_quality_scan($force = false) {
@@ -318,7 +324,9 @@ add_action('admin_init','mirrortalk_quality_schedule_guardian',40);
 add_action('switch_theme',function(){wp_clear_scheduled_hook('mirrortalk_quality_guardian_daily');});
 
 function mirrortalk_command_centre_panels($days) {
-    $queue=get_transient('mirrortalk_command_centre');$graph=get_transient('mirrortalk_knowledge_graph_cache');$quality=(array)get_option('mirrortalk_quality_guardian',array());
+    $queue=get_transient('mirrortalk_command_centre');
+    if(!is_array($queue)){$snapshot=(array)get_option('mirrortalk_command_centre_snapshot',array());$queue=is_array($snapshot['items']??null)?$snapshot['items']:false;}
+    $graph=get_transient('mirrortalk_knowledge_graph_cache');$quality=(array)get_option('mirrortalk_quality_guardian',array());
     if(!is_array($queue)||!is_array($graph)||empty($quality['time'])){mirrortalk_runtime_queue('mirrortalk_intelligence_artifacts_refresh');$queue=is_array($queue)?$queue:array();$graph=is_array($graph)?$graph:array('episodes'=>array(),'entities'=>array(),'relationships'=>array());}
     echo '<section id="command-centre" class="mti-panel"><header><div><p class="mti-kicker">CONTENT COMMAND CENTRE</p><h2>' . esc_html__('What deserves attention next', 'astra-child') . '</h2><p>' . esc_html__('Ranked from verified search data, consented engagement, listening, conversions and editorial quality. Recommendations are evidence—not autonomous editorial claims.', 'astra-child') . '</p></div><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_quality_run">'; wp_nonce_field('mirrortalk_quality_run'); submit_button(__('Refresh intelligence', 'astra-child'),'secondary','submit',false); echo '</form></header>';
     mirrortalk_intelligence_table_view($queue,array('priority'=>'Score','content'=>'Content','action'=>'Recommended action','evidence'=>'Evidence','expected_impact'=>'Expected impact')); echo '</section>';

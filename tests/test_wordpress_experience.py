@@ -1211,7 +1211,7 @@ def test_editorial_composer_uses_complete_semantic_phrases():
 def test_elementor_migration_is_staged_verified_resumable_and_reversible():
     migration = (THEME_DIR / "inc" / "elementor-migration.php").read_text()
 
-    assert "MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.1'" in migration
+    assert "MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.2'" in migration
     assert "strpos($template,'elementor_')===0" in migration
     assert "mirrortalk_elementor_restore($post_id,true);mirrortalk_elementor_fail_stage" in migration
     assert "mirrortalk_elementor_prepare_candidate" in migration
@@ -1274,6 +1274,16 @@ def test_elementor_migration_repairs_known_quarantines_and_counts_provisional_jo
     assert "wp_json_encode(wp_slash($check))" in migration
     assert "legacy_snapshot_recovered" in migration
     assert "strpos($legacy_version,'2.0.')===0" in migration
+    assert "function mirrortalk_elementor_refresh_preview_token" in migration
+    assert "preview_token_refreshed" in migration
+
+
+def test_command_centre_keeps_last_completed_snapshot_during_background_repairs():
+    quality = (THEME_DIR / "inc" / "knowledge-quality.php").read_text()
+
+    assert "mirrortalk_command_centre_snapshot" in quality
+    assert "update_option('mirrortalk_command_centre_snapshot'" in quality
+    assert "get_option('mirrortalk_command_centre_snapshot'" in quality
 
 
 def test_elementor_template_retirement_is_reference_guarded():

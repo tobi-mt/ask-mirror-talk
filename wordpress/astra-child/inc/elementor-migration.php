@@ -7,7 +7,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-const MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.1';
+const MIRRORTALK_ELEMENTOR_MIGRATION_VERSION = '2.2.2';
 const MIRRORTALK_ELEMENTOR_MAX_RETRIES = 3;
 
 function mirrortalk_elementor_supported_widgets() {
@@ -331,6 +331,12 @@ function mirrortalk_elementor_prepare_candidate($post_id){
 }
 
 function mirrortalk_elementor_preview_token($post_id){return(string)get_transient('mirrortalk_elementor_preview_'.absint($post_id));}
+function mirrortalk_elementor_refresh_preview_token($post_id){
+    $candidate=mirrortalk_elementor_candidate($post_id);if(empty($candidate['content']))return'';
+    $token=wp_generate_password(40,false,false);$candidate['token_hash']=wp_hash_password($token);$candidate['token_refreshed']=time();
+    update_post_meta($post_id,'_mirrortalk_elementor_candidate',$candidate);set_transient('mirrortalk_elementor_preview_'.absint($post_id),$token,30*MINUTE_IN_SECONDS);
+    mirrortalk_elementor_audit($post_id,'preview_token_refreshed');return$token;
+}
 function mirrortalk_elementor_preview_url($post_id){$token=mirrortalk_elementor_preview_token($post_id);return$token?add_query_arg(array('mt_elementor_preview'=>$token,'mt_preview_post'=>absint($post_id)),get_permalink($post_id)):'';}
 function mirrortalk_elementor_preview_request(){
     $post_id=absint($_GET['mt_preview_post']??0);$token=sanitize_text_field(wp_unslash($_GET['mt_elementor_preview']??''));$stored=mirrortalk_elementor_preview_token($post_id);
@@ -365,6 +371,10 @@ function mirrortalk_elementor_remote_render($post_id,$url,$profile,$expect_previ
 
 function mirrortalk_elementor_render_validation($post_id,$preview=true){
     $candidate=mirrortalk_elementor_candidate($post_id);$content=$preview?(string)($candidate['content']??''):(string)get_post_field('post_content',$post_id);$issues=mirrortalk_elementor_markup_checks($post_id,$content);
+    // A busy shared-host cron can reach preview verification after the
+    // intentionally short-lived token expires. Refresh only the ephemeral
+    // token for the already checksum-bound candidate; content is unchanged.
+    if($preview&&!empty($candidate['content'])&&!mirrortalk_elementor_preview_token($post_id))mirrortalk_elementor_refresh_preview_token($post_id);
     $url=$preview?mirrortalk_elementor_preview_url($post_id):get_permalink($post_id);$profiles=array();$recoverable=false;
     if(!$url)$issues[]='preview_token_missing';else foreach(array('desktop','mobile')as$profile){$check=mirrortalk_elementor_remote_render($post_id,$url,$profile,$preview);$profiles[$profile]=$check;if(empty($check['passed']))$issues=array_merge($issues,$check['issues']);if(!empty($check['recoverable']))$recoverable=true;}
     return array('time'=>time(),'stage'=>$preview?'preview':'live','passed'=>empty($issues),'recoverable'=>$recoverable,'profiles'=>$profiles,'issues'=>array_values(array_unique($issues)));

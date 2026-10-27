@@ -17,6 +17,10 @@ function ask_mirror_talk_theme_version() {
 }
 
 function ask_mirror_talk_shortcode() {
+    // The dedicated Ask route owns the document H1. When the same experience
+    // is embedded inside an article or migrated page, its heading must remain
+    // subordinate to that document's existing H1.
+    $heading_tag = is_page('ask-mirror-talk') ? 'h1' : 'h2';
     ob_start();
     ?>
     <div class="ask-mirror-talk amt-workflow-mode-ask">
@@ -35,7 +39,7 @@ function ask_mirror_talk_shortcode() {
         <div class="amt-heading-row">
             <div class="amt-heading-copy">
                 <p class="amt-heading-kicker">A grounded reflection space</p>
-                <h2>Ask Mirror Talk</h2>
+                <<?php echo esc_attr($heading_tag); ?>>Ask Mirror Talk</<?php echo esc_attr($heading_tag); ?>>
                 <p class="amt-heading-subtitle">Ask what is on your heart. Receive a thoughtful response grounded in real Mirror Talk conversations.</p>
             </div>
             <div class="amt-heading-controls">

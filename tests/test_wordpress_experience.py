@@ -709,8 +709,8 @@ def test_owned_home_blog_and_authoritative_head_do_not_depend_on_wp_configuratio
     assert "home_url('/blog/')" in seo
     assert "mirrortalk_streamline_owned_home_assets" in functions
     assert "jetpack-block-podcast-player" in functions
-    assert "<h2>Ask Mirror Talk</h2>" in ask
-    assert "<h1>Ask Mirror Talk</h1>" not in ask
+    assert "$heading_tag = is_page('ask-mirror-talk') ? 'h1' : 'h2'" in ask
+    assert 'esc_attr($heading_tag)' in ask
 
 
 def test_ask_route_has_one_owned_truthful_onboarding_surface():

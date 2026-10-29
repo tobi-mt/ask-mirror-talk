@@ -275,13 +275,32 @@ function mirrortalk_quality_scan($force = false) {
     $posts=get_posts(array('post_type'=>array('post','page'),'post_status'=>'publish','numberposts'=>300)); $issues=array(); $inbound=array();$search_urls=array();
     foreach((array)get_option('mirrortalk_search_performance',array()) as $search_row){$search_url=esc_url_raw($search_row['page']??'');if($search_url)$search_urls[untrailingslashit($search_url)]=true;}
     foreach($posts as $post) if(preg_match_all('/href=["\']([^"\']+)["\']/i',$post->post_content,$links)) foreach($links[1] as $link){$id=url_to_postid($link);if($id)$inbound[$id]=($inbound[$id]??0)+1;}
+    // Public source guides and Composer-related reading are real contextual
+    // discovery paths. Model their taxonomy relationships in one bounded
+    // query instead of running a related-post query hundreds of times.
+    $post_ids = wp_list_pluck(array_filter($posts, function ($post) { return $post->post_type === 'post'; }), 'ID');
+    if ($post_ids) {
+        $term_members = array();
+        $objects = wp_get_object_terms($post_ids, array('category','post_tag'), array('fields'=>'all_with_object_id'));
+        if (!is_wp_error($objects)) foreach ($objects as $term) {
+            $key = $term->taxonomy . ':' . $term->term_id;
+            $term_members[$key][] = (int) $term->object_id;
+        }
+        foreach ($term_members as $members) {
+            $members = array_values(array_unique($members));
+            foreach ($members as $source_id) foreach (array_slice(array_values(array_diff($members, array($source_id))), 0, 3) as $target_id) {
+                $inbound[$target_id] = ($inbound[$target_id] ?? 0) + 1;
+            }
+        }
+    }
     foreach($posts as $post){$plain=trim(wp_strip_all_tags(strip_shortcodes($post->post_content))); $word_count=str_word_count($plain); $h1=preg_match_all('/<h1\b/i',$post->post_content); $images=preg_match_all('/<img\b/i',$post->post_content);
         // The public templates and social metadata use a real, stable branded
         // fallback. Do not report a false missing-visual defect when that
         // fallback is active and valid.
         if(!$images&&!has_post_thumbnail($post->ID)&&!function_exists('mirrortalk_fallback_visual'))$issues[]=array('severity'=>'medium','type'=>'missing_visual','content'=>get_the_title($post),'detail'=>__('No featured, in-content or branded fallback image.','astra-child'),'post_id'=>$post->ID);
         if($h1)$issues[]=array('severity'=>'high','type'=>'duplicate_h1','content'=>get_the_title($post),'detail'=>__('Body contains an H1; the presentation layer safely demotes it, but the source should be repaired.','astra-child'),'post_id'=>$post->ID);
-        if($word_count<250)$issues[]=array('severity'=>'medium','type'=>'thin_content','content'=>get_the_title($post),'detail'=>sprintf(__('%d words; review whether it fully serves its purpose.','astra-child'),$word_count),'post_id'=>$post->ID);
+        $is_trust_page = function_exists('mirrortalk_is_trust_page') && mirrortalk_is_trust_page($post->ID);
+        if($word_count<250 && !$is_trust_page)$issues[]=array('severity'=>'medium','type'=>'thin_content','content'=>get_the_title($post),'detail'=>sprintf(__('%d words; review whether it fully serves its purpose.','astra-child'),$word_count),'post_id'=>$post->ID);
         if($post->post_type==='post'&&strtotime($post->post_modified_gmt)<time()-2*YEAR_IN_SECONDS)$issues[]=array('severity'=>'low','type'=>'freshness','content'=>get_the_title($post),'detail'=>__('Not substantively reviewed in more than two years.','astra-child'),'post_id'=>$post->ID);
         if($post->post_type==='post'&&empty($inbound[$post->ID]))$issues[]=array('severity'=>'medium','type'=>'orphan','content'=>get_the_title($post),'detail'=>__('No contextual internal link was found to this post.','astra-child'),'post_id'=>$post->ID);
         if(preg_match('/<(?:table|iframe)[^>]+(?:width=["\']?\d{4,}|style=["\'][^"\']*width:\s*\d{4,}px)/i',$post->post_content))$issues[]=array('severity'=>'high','type'=>'mobile_overflow','content'=>get_the_title($post),'detail'=>__('A fixed-width embed or table may overflow mobile.','astra-child'),'post_id'=>$post->ID);

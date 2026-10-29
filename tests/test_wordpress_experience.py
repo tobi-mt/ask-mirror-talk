@@ -228,6 +228,32 @@ def test_world_class_knowledge_and_quality_engine_is_integrated():
     assert "visible keyboard focus" in gate and "44px controls" in gate
 
 
+def test_production_health_closure_is_bounded_and_evidence_led():
+    functions = (THEME_DIR / "functions.php").read_text()
+    seo = (THEME_DIR / "inc" / "seo-platform.php").read_text()
+    quality = (THEME_DIR / "inc" / "knowledge-quality.php").read_text()
+    listening = (THEME_DIR / "inc" / "listen-everywhere.php").read_text()
+    hardening = (THEME_DIR / "inc" / "production-hardening.php").read_text()
+    player = (THEME_DIR / "listen-connect.js").read_text()
+    css = (THEME_DIR / "mirror-talk-site.css").read_text()
+
+    assert "mirrortalk_health_closure_upgrade" in functions
+    assert "mirrortalk_seo_cleanup_broken_links" in functions
+    assert "mirrortalk_seo_malformed_external_candidate" in seo
+    assert "mirrortalk_seo_same_link" in seo
+    assert "array('broken', 'unverified')" in seo
+    assert "mirrortalk_seo_confirm_link($candidate)" in seo
+    assert "all_with_object_id" in quality
+    assert "mirrortalk_is_trust_page" in quality
+    assert "Provider blocks or rate-limits automated checks" in listening
+    assert "mirrortalk_seo_crawl_continue" in hardening
+    assert "$seo_overdue" in hardening
+    assert "saveAudioStateThrottled" in player
+    assert "now - lastStateSave < 2000" in player
+    assert "max-height: 920px" in css
+    assert ".home .mt-listen__launcher" in css
+
+
 def test_rss_editorial_pipeline_is_bounded_review_first_and_reversible():
     functions = (THEME_DIR / "functions.php").read_text()
     pipeline = (THEME_DIR / "inc" / "rss-editorial-ingestion.php").read_text()

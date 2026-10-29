@@ -428,6 +428,36 @@ function mirrortalk_seo_internal_repair_target($url) {
     return count($matches) === 1 ? get_permalink($matches[0]) : '';
 }
 
+/**
+ * Recover an external destination that a legacy editor accidentally saved as
+ * a path on this site, for example /exoduscry.com or /example.com/resource.
+ * The candidate is never published merely because it looks plausible: the
+ * cleanup worker must first receive an independent healthy HTTP response.
+ */
+function mirrortalk_seo_malformed_external_candidate($url) {
+    $site_host = mirrortalk_connector_host(home_url('/'));
+    if (!$site_host || mirrortalk_connector_host($url) !== $site_host) return '';
+    $path = rawurldecode((string) wp_parse_url($url, PHP_URL_PATH));
+    $path = ltrim(trim($path), '/');
+    if (!$path || strlen($path) > 500) return '';
+    $segments = explode('/', $path, 2);
+    $host = strtolower(rtrim($segments[0], '.'));
+    if (!preg_match('/^(?:www\.)?[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,24}$/i', $host)) return '';
+    if ($host === $site_host || preg_match('/(?:^|\.)mirrortalkpodcast\.com$/i', $host)) return '';
+    $candidate = 'https://' . $host . (!empty($segments[1]) ? '/' . ltrim($segments[1], '/') : '/');
+    return esc_url_raw($candidate, array('https'));
+}
+
+/** Compare stored HTML URLs after entity and harmless whitespace decoding. */
+function mirrortalk_seo_same_link($candidate, $expected) {
+    $clean = function ($value) {
+        $value = html_entity_decode((string) $value, ENT_QUOTES, 'UTF-8');
+        $value = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]/u', '', $value);
+        return trim($value, " \t\n\r\0\x0B\xC2\xA0");
+    };
+    return $clean($candidate) === $clean($expected);
+}
+
 /** A HEAD failure is never enough evidence to remove a public link. */
 function mirrortalk_seo_confirm_link($url) {
     $response = wp_remote_get($url, array(
@@ -449,13 +479,20 @@ function mirrortalk_seo_repair_definitive_internal_links(&$results) {
     foreach ($results as $key => &$row) {
         if (mirrortalk_seo_link_state($row) !== 'broken') continue;
         $target = mirrortalk_seo_internal_repair_target($row['url'] ?? '');
+        if (!$target) {
+            $candidate = mirrortalk_seo_malformed_external_candidate($row['url'] ?? '');
+            if ($candidate) {
+                $candidate_check = mirrortalk_seo_confirm_link($candidate);
+                if (mirrortalk_seo_link_state($candidate_check) === 'healthy') $target = $candidate;
+            }
+        }
         $source_id = url_to_postid($row['source'] ?? '');
         if (!$source_id) continue;
         $post = get_post($source_id); if (!$post || $post->post_status !== 'publish') continue;
         $old = (string) $row['url']; $changed = 0;
         if ($target && $target !== $old) {
             $content = preg_replace_callback('/(<a\b[^>]*\bhref\s*=\s*["\'])([^"\']+)(["\'])/i', function ($match) use ($old, $target, &$changed) {
-                if (html_entity_decode($match[2], ENT_QUOTES, 'UTF-8') !== $old) return $match[0];
+                if (!mirrortalk_seo_same_link($match[2], $old)) return $match[0];
                 $changed++; return $match[1] . esc_url($target) . $match[3];
             }, $post->post_content);
             $reason = 'verified_replacement';
@@ -464,7 +501,7 @@ function mirrortalk_seo_repair_definitive_internal_links(&$results) {
             // Preserve its words and remove only the dead anchor. This is also
             // safer for dead internal links than redirecting visitors home.
             $content = preg_replace_callback('/<a\b([^>]*)\bhref\s*=\s*["\']([^"\']+)["\']([^>]*)>(.*?)<\/a>/is', function ($match) use ($old, &$changed) {
-                if (html_entity_decode($match[2], ENT_QUOTES, 'UTF-8') !== $old) return $match[0];
+                if (!mirrortalk_seo_same_link($match[2], $old)) return $match[0];
                 $changed++; return $match[4];
             }, $post->post_content);
             $target = '';
@@ -508,8 +545,8 @@ add_action('mirrortalk_seo_cleanup_broken_links', function () { return mirrortal
 add_action('mirrortalk_seo_cleanup_broken_links_continue', 'mirrortalk_seo_cleanup_broken_links');
 
 function mirrortalk_seo_schedule_clean_link_upgrade() {
-    if (get_option('mirrortalk_clean_link_guardian_version') === '1.1.0') return;
-    update_option('mirrortalk_clean_link_guardian_version', '1.1.0', false);
+    if (get_option('mirrortalk_clean_link_guardian_version') === '1.2.0') return;
+    update_option('mirrortalk_clean_link_guardian_version', '1.2.0', false);
     mirrortalk_runtime_queue('mirrortalk_seo_crawl', array(), 20);
     mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 90);
 }
@@ -535,7 +572,10 @@ function mirrortalk_seo_crawl() {
         $response = wp_remote_head($item['url'], array('timeout' => 3, 'redirection' => 2, 'user-agent' => 'MirrorTalkSEO/1.0; ' . home_url('/')));
         $result = array('url' => esc_url_raw($item['url']), 'source' => $item['source'], 'status' => is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response), 'message' => is_wp_error($response) ? $response->get_error_message() : '', 'checked' => time());
         $result['state'] = mirrortalk_seo_link_state($result);
-        if ($result['state'] === 'broken') {
+        // Many publishers reject HEAD while serving an ordinary browser GET.
+        // Confirm both broken and indeterminate observations before the
+        // dashboard counts or acts on them.
+        if (in_array($result['state'], array('broken', 'unverified'), true)) {
             $confirmed = mirrortalk_seo_confirm_link($item['url']);
             $result = array_merge($result, $confirmed);
         }

@@ -166,7 +166,11 @@ function mirrortalk_listen_health_check($force = false) {
         }
         $code = (int) wp_remote_retrieve_response_code($response);
         $state = ($code >= 200 && $code < 400) ? 'healthy' : (in_array($code, array(401,403,405,429), true) ? 'review' : 'potentially_broken');
-        $results[$platform['id']] = array('state'=>$state,'code'=>$code,'note'=>sprintf('%d ms', (int) ((microtime(true)-$started)*1000)),'checked_at'=>gmdate('c'));
+        $note = sprintf('%d ms', (int) ((microtime(true)-$started)*1000));
+        if ($state === 'review' && in_array($code, array(401,403,405,429), true)) {
+            $note = __('Provider blocks or rate-limits automated checks; keep the manually confirmed destination.', 'astra-child');
+        }
+        $results[$platform['id']] = array('state'=>$state,'code'=>$code,'note'=>$note,'checked_at'=>gmdate('c'));
     }
     update_option('mirrortalk_listen_health_v1', $results, false);
     delete_transient('mirrortalk_listen_health_lock');
@@ -202,7 +206,7 @@ function mirrortalk_listen_admin_page() {
     <td><input class="large-text" type="url" name="platforms[<?php echo esc_attr($i); ?>][url]" value="<?php echo esc_attr($platform['url']); ?>" placeholder="https://"><br><input class="large-text" name="platforms[<?php echo esc_attr($i); ?>][description]" value="<?php echo esc_attr($platform['description']); ?>" placeholder="<?php esc_attr_e('Short public description', 'astra-child'); ?>"><br><input class="large-text" type="url" name="platforms[<?php echo esc_attr($i); ?>][icon_url]" value="<?php echo esc_attr($platform['icon_url'] ?? ''); ?>" placeholder="<?php esc_attr_e('Approved icon URL (optional)', 'astra-child'); ?>"></td>
     <td><select name="platforms[<?php echo esc_attr($i); ?>][status]"><?php foreach ($statuses as $value=>$label) echo '<option value="' . esc_attr($value) . '" ' . selected($platform['status'], $value, false) . '>' . esc_html($label) . '</option>'; ?></select><br><input name="platforms[<?php echo esc_attr($i); ?>][method]" value="<?php echo esc_attr($platform['method']); ?>" placeholder="<?php esc_attr_e('Evidence/method', 'astra-child'); ?>"><br><input type="date" name="platforms[<?php echo esc_attr($i); ?>][last_checked]" value="<?php echo esc_attr($platform['last_checked']); ?>"></td>
     <td><label><input type="checkbox" name="platforms[<?php echo esc_attr($i); ?>][enabled]" value="1" <?php checked(!empty($platform['enabled'])); ?>> <?php esc_html_e('Public', 'astra-child'); ?></label><br><label><?php esc_html_e('Order', 'astra-child'); ?> <input type="number" min="0" max="999" name="platforms[<?php echo esc_attr($i); ?>][order]" value="<?php echo esc_attr((string) $platform['order']); ?>" style="width:72px"></label><br><select name="platforms[<?php echo esc_attr($i); ?>][category]"><?php foreach (array('primary','secondary','fallback','discovery') as $category) echo '<option value="' . esc_attr($category) . '" ' . selected($platform['category'], $category, false) . '>' . esc_html(ucfirst($category)) . '</option>'; ?></select><?php foreach ((array)($platform['capabilities'] ?? array()) as $capability) : ?><input type="hidden" name="platforms[<?php echo esc_attr($i); ?>][capabilities][]" value="<?php echo esc_attr($capability); ?>"><?php endforeach; ?><?php foreach ((array)($platform['devices'] ?? array()) as $device) : ?><input type="hidden" name="platforms[<?php echo esc_attr($i); ?>][devices][]" value="<?php echo esc_attr($device); ?>"><?php endforeach; ?></td>
-    <td><strong><?php echo esc_html($row_health['state'] ?? __('Not checked', 'astra-child')); ?></strong><br><small><?php echo esc_html(trim(($row_health['code'] ?? '') . ' ' . ($row_health['checked_at'] ?? ''))); ?></small></td></tr>
+    <td><strong><?php echo esc_html($row_health['state'] ?? __('Not checked', 'astra-child')); ?></strong><br><small><?php echo esc_html(trim(($row_health['code'] ?? '') . ' ' . ($row_health['checked_at'] ?? ''))); ?></small><?php if (!empty($row_health['note'])) : ?><br><small><?php echo esc_html($row_health['note']); ?></small><?php endif; ?></td></tr>
     <?php endforeach; ?></tbody></table><?php submit_button(__('Save listening platforms', 'astra-child')); ?></form></div>
     <?php
 }

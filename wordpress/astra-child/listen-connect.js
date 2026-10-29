@@ -379,7 +379,21 @@
       setPanel(true);
     });
 
-    ['play', 'pause', 'timeupdate', 'ended'].forEach((eventName) => audio.addEventListener(eventName, saveAudioState));
+    // localStorage is synchronous. Writing on every media timeupdate can
+    // block the main thread several times per second and inflate INP on long
+    // episode pages. Persist at a calm cadence and at lifecycle boundaries.
+    let lastStateSave = 0;
+    const saveAudioStateThrottled = () => {
+      const now = Date.now();
+      if (now - lastStateSave < 2000) return;
+      lastStateSave = now;
+      saveAudioState();
+    };
+    audio.addEventListener('play', saveAudioState);
+    audio.addEventListener('pause', saveAudioState);
+    audio.addEventListener('timeupdate', saveAudioStateThrottled);
+    audio.addEventListener('ended', saveAudioState);
+    window.addEventListener('pagehide', saveAudioState, { passive: true });
     audio.addEventListener('play', () => {
       report('podcast_play');
       document.dispatchEvent(new CustomEvent('mt:podcast-play'));
@@ -396,8 +410,8 @@
         if (percent >= bucket && !progressReported.has(bucket)) { progressReported.add(bucket); report('podcast_progress', { progress_bucket: bucket }); }
       });
       if (percent >= 95 && !completionReported) { completionReported = true; report('podcast_complete', { progress_bucket: 100 }); }
-      const cueIndex = transcriptCues.findIndex((cue) => audio.currentTime >= cue.start && audio.currentTime < cue.end);
-      if (cueIndex !== activeCueIndex) {
+      const cueIndex = transcriptCues.length ? transcriptCues.findIndex((cue) => audio.currentTime >= cue.start && audio.currentTime < cue.end) : -1;
+      if (transcriptRoot && cueIndex !== activeCueIndex) {
         const previousCue = transcriptRoot.querySelector('.is-active');
         if (previousCue) previousCue.classList.remove('is-active');
         const cue = transcriptRoot.querySelector(`[data-cue-index="${cueIndex}"]`);
@@ -405,8 +419,8 @@
         activeCueIndex = cueIndex;
       }
       let chapterIndex = -1;
-      chapters.forEach((chapter, index) => { if (audio.currentTime >= chapter.start) chapterIndex = index; });
-      if (chapterIndex !== activeChapterIndex) {
+      if (chapters.length) chapters.forEach((chapter, index) => { if (audio.currentTime >= chapter.start) chapterIndex = index; });
+      if (chapterLabel && chapterIndex !== activeChapterIndex) {
         chapterLabel.textContent = chapterIndex >= 0 && chapters[chapterIndex].title ? chapters[chapterIndex].title : 'Now selected';
         activeChapterIndex = chapterIndex;
       }

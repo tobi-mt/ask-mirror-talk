@@ -86,6 +86,21 @@ function mirrortalk_purge_release_caches() {
 add_action('init', 'mirrortalk_purge_release_caches', 1);
 add_action('admin_init', 'mirrortalk_purge_release_caches', 1);
 
+/** Queue bounded production-health work once after this stabilization release. */
+function mirrortalk_health_closure_upgrade() {
+    $version = '8.37.0';
+    if (get_option('mirrortalk_health_closure_version') === $version) return;
+    update_option('mirrortalk_health_closure_version', $version, false);
+    if (function_exists('mirrortalk_runtime_queue')) {
+        mirrortalk_runtime_queue('mirrortalk_seo_crawl', array(), 20);
+        mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 80);
+        mirrortalk_runtime_queue('mirrortalk_intelligence_artifacts_refresh', array(), 150);
+        mirrortalk_runtime_queue('mirrortalk_listen_health_event', array(), 210);
+    }
+}
+add_action('after_switch_theme', 'mirrortalk_health_closure_upgrade', 90);
+add_action('admin_init', 'mirrortalk_health_closure_upgrade', 90);
+
 function mirrortalk_asset_version($relative_path) {
     $path = get_stylesheet_directory() . '/' . ltrim($relative_path, '/');
     $modified = file_exists($path) ? (string) filemtime($path) : '0';

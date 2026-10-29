@@ -986,7 +986,7 @@ body,
 .mt-page__shell { width: min(1160px, calc(100% - 40px)); margin-inline: auto; }
 .mt-library__hero,
 .mt-page__hero {
-  padding-block: clamp(82px, 12vw, 150px);
+  padding-block: clamp(58px, 8vw, 104px);
   border-bottom: 1px solid var(--mt-line);
   background:
     radial-gradient(circle at 78% 18%, rgba(130, 91, 148, 0.28), transparent 28rem),
@@ -1010,7 +1010,7 @@ body,
   font-size: clamp(1.05rem, 2vw, 1.28rem);
   line-height: 1.7;
 }
-.mt-library__content { padding-block: clamp(56px, 8vw, 110px); }
+.mt-library__content { padding-block: clamp(44px, 6vw, 82px); }
 .mt-library__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .mt-library-card {
   min-width: 0;
@@ -1038,10 +1038,10 @@ body,
 .mt-library__pagination .current { color: #17111b; background: var(--mt-gold); }
 
 /* Long-form reading */
-.mt-reading__hero { padding-top: clamp(70px, 10vw, 130px); text-align: center; }
+.mt-reading__hero { padding-top: clamp(46px, 6vw, 84px); text-align: center; }
 .mt-reading__hero .mt-reading__shell { width: min(920px, calc(100% - 40px)); }
-.mt-reading__back { display: inline-block; margin-bottom: 42px; color: var(--mt-ink-soft); text-decoration: none; }
-.mt-reading__hero h1 { max-width: 18ch; margin: 0 auto; color: #fffaf3; font-size: clamp(2.75rem, 5.2vw, 5rem); line-height: 0.98; overflow-wrap: break-word; word-break: normal; hyphens: auto; text-wrap: balance; }
+.mt-reading__back { display: inline-block; margin-bottom: clamp(24px, 4vw, 34px); color: var(--mt-ink-soft); text-decoration: none; }
+.mt-reading__hero h1 { max-width: 22ch; margin: 0 auto; color: #fffaf3; font-size: clamp(2.55rem, 4.35vw, 4.35rem); line-height: 1; overflow-wrap: break-word; word-break: normal; hyphens: auto; text-wrap: balance; }
 .mt-reading__meta { display: flex; justify-content: center; gap: 18px; margin-top: 26px; color: var(--mt-ink-soft); font-size: 0.9rem; }
 .mt-reading__image { width: min(1320px, calc(100% - 40px)); margin: clamp(44px, 7vw, 80px) auto 0; }
 .mt-reading__image img { width: 100%; max-height: 720px; border-radius: clamp(24px, 4vw, 48px); box-shadow: var(--mt-shadow-lg); object-fit: cover; }
@@ -1110,6 +1110,40 @@ body,
   .mt-reading__image { width: calc(100% - 24px); }
   .mt-reading__next { grid-template-columns: 1fr; }
   .mt-reading__next div:last-child { text-align: left; }
+}
+
+/* Keep the persistent player available without covering the homepage's
+   primary action on common laptop-height viewports. It expands on intent. */
+@media (min-width: 621px) and (max-height: 920px) {
+  .home .mt-listen__launcher {
+    width: 54px;
+    padding: 8px;
+    overflow: hidden;
+    transition: width 180ms ease, padding 180ms ease;
+  }
+  .home .mt-listen__launcher > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .home .mt-listen__launcher:hover,
+  .home .mt-listen__launcher:focus-visible,
+  .home .mt-listen__launcher[aria-expanded="true"] {
+    width: auto;
+    padding-right: 18px;
+    overflow: visible;
+  }
+  .home .mt-listen__launcher:hover > span:last-child,
+  .home .mt-listen__launcher:focus-visible > span:last-child,
+  .home .mt-listen__launcher[aria-expanded="true"] > span:last-child {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -23,7 +23,9 @@ function mirrortalk_recover_cron_runner() {
     if (get_transient('mirrortalk_cron_recovery_lock')) return;
     $next = wp_next_scheduled('action_scheduler_run_queue');
     $elementor = get_option('mirrortalk_elementor_auto_migration') && !wp_next_scheduled('mirrortalk_elementor_auto_batch');
-    if ((!$next || $next > time() - 10 * MINUTE_IN_SECONDS) && !$elementor) return;
+    $seo_continue = wp_next_scheduled('mirrortalk_seo_crawl_continue');
+    $seo_overdue = $seo_continue && $seo_continue < time() - 5 * MINUTE_IN_SECONDS;
+    if ((!$next || $next > time() - 10 * MINUTE_IN_SECONDS) && !$elementor && !$seo_overdue) return;
     set_transient('mirrortalk_cron_recovery_lock', 1, 5 * MINUTE_IN_SECONDS);
     if ($elementor) wp_schedule_single_event(time() + 30, 'mirrortalk_elementor_auto_batch');
     wp_remote_post(site_url('wp-cron.php?doing_wp_cron=' . rawurlencode(sprintf('%.22F', microtime(true)))), array(

@@ -12,6 +12,41 @@ function mirrortalk_feed_tag_url($item, $tag_name) {
     return '';
 }
 
+/** Build a factual, compact invitation from the publisher's own RSS copy. */
+function mirrortalk_feed_episode_hook($item) {
+    $source = method_exists($item, 'get_description') ? (string) $item->get_description() : '';
+    $source = preg_replace('/<(script|style|iframe|audio|video)\b[^>]*>.*?<\/\1>/is', ' ', $source);
+    $source = preg_replace('/<\s*br\s*\/?\s*>/i', ' ', $source);
+    $source = preg_replace('/<\/?(?:p|div|li|ul|ol|h[1-6]|blockquote)\b[^>]*>/i', ' ', $source);
+    $source = trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags($source)));
+    if ($source === '') return '';
+    return mirrortalk_normalize_episode_hook(wp_html_excerpt($source, 180, '…'));
+}
+
+/** Normalize both fresh RSS descriptions and cached excerpts from older builds. */
+function mirrortalk_normalize_episode_hook($hook) {
+    $hook = trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags((string) $hook)));
+    return preg_replace('/([.!?])(?=\p{Lu})/u', '$1 ', $hook);
+}
+
+function mirrortalk_format_episode_duration($duration) {
+    $duration = trim((string) $duration);
+    if ($duration === '') return '';
+    if (ctype_digit($duration)) {
+        $seconds = absint($duration);
+        $hours = (int) floor($seconds / HOUR_IN_SECONDS);
+        $minutes = (int) floor(($seconds % HOUR_IN_SECONDS) / MINUTE_IN_SECONDS);
+        $remainder = $seconds % MINUTE_IN_SECONDS;
+        return $hours > 0
+            ? sprintf('%d:%02d:%02d', $hours, $minutes, $remainder)
+            : sprintf('%d:%02d', $minutes, $remainder);
+    }
+    if (preg_match('/^(\d{1,2}):([0-5]?\d):([0-5]\d)$/', $duration, $parts)) {
+        return ((int) $parts[1] > 0) ? sprintf('%d:%02d:%02d', (int)$parts[1], (int)$parts[2], (int)$parts[3]) : sprintf('%d:%02d', (int)$parts[2], (int)$parts[3]);
+    }
+    return sanitize_text_field($duration);
+}
+
 function mirrortalk_get_feed_episodes($limit = 8, $force_refresh = false) {
     $cached = get_transient('mirrortalk_feed_episodes_v2');
     if (!$force_refresh && is_array($cached) && !empty($cached)) {
@@ -60,6 +95,7 @@ function mirrortalk_get_feed_episodes($limit = 8, $force_refresh = false) {
             'permalink' => esc_url_raw($item->get_permalink()),
             'date' => $item->get_date('M j'),
             'duration' => method_exists($enclosure, 'get_duration') ? (string) $enclosure->get_duration() : '',
+            'hook' => mirrortalk_feed_episode_hook($item),
             'transcript' => mirrortalk_feed_tag_url($item, 'transcript'),
             'chapters' => mirrortalk_feed_tag_url($item, 'chapters'),
         );
@@ -73,7 +109,11 @@ function mirrortalk_get_feed_episodes($limit = 8, $force_refresh = false) {
     return $episodes;
 }
 
-add_action('mirrortalk_refresh_podcast_feed', function () {mirrortalk_runtime_run('podcast_feed',function(){return mirrortalk_get_feed_episodes(8,true);},10*MINUTE_IN_SECONDS);});
+function mirrortalk_refresh_podcast_feed_job() {
+    return mirrortalk_runtime_run('podcast_feed', function () { return mirrortalk_get_feed_episodes(8, true); }, 10 * MINUTE_IN_SECONDS);
+}
+add_action('mirrortalk_refresh_podcast_feed', 'mirrortalk_refresh_podcast_feed_job');
+add_action('mirrortalk_refresh_podcast_feed_now', 'mirrortalk_refresh_podcast_feed_job');
 
 add_filter('cron_schedules', function ($schedules) {
     $schedules['mirrortalk_fifteen_minutes'] = array('interval'=>15*MINUTE_IN_SECONDS,'display'=>__('Every 15 minutes','astra-child'));
@@ -88,11 +128,13 @@ function mirrortalk_render_listen_companion() {
     $episodes = mirrortalk_get_feed_episodes();
     if (empty($episodes)) { return; }
     $latest = $episodes[0];
+    $latest_duration = mirrortalk_format_episode_duration(isset($latest['duration']) ? $latest['duration'] : '');
+    $latest_hook = mirrortalk_normalize_episode_hook(isset($latest['hook']) ? $latest['hook'] : '');
     ?>
     <aside class="mt-listen" data-mt-listen data-ask-url="<?php echo esc_url(home_url('/ask-mirror-talk/')); ?>" aria-label="<?php esc_attr_e('Mirror Talk podcast player', 'astra-child'); ?>">
         <button class="mt-listen__launcher" type="button" data-mt-listen-toggle aria-expanded="false" aria-controls="mt-listen-panel">
-            <span class="mt-listen__pulse" aria-hidden="true"><span>▶</span></span>
-            <span><small><?php esc_html_e('Listen now', 'astra-child'); ?></small><strong><?php esc_html_e('Latest episode', 'astra-child'); ?></strong></span>
+            <span class="mt-listen__pulse" aria-hidden="true"><i></i><i></i><i></i><span>▶</span></span>
+            <span><small data-mt-listen-eyebrow><?php esc_html_e('Listen to the latest conversation', 'astra-child'); ?></small><strong data-mt-listen-launcher-title><?php echo esc_html($latest['title']); ?></strong><?php if ($latest_duration !== '') : ?><em data-mt-listen-launcher-meta><?php echo esc_html($latest_duration); ?></em><?php else : ?><em data-mt-listen-launcher-meta hidden></em><?php endif; ?></span>
         </button>
         <section id="mt-listen-panel" class="mt-listen__panel" hidden>
             <header class="mt-listen__header">
@@ -103,6 +145,7 @@ function mirrortalk_render_listen_companion() {
                 <span class="mt-listen__art" aria-hidden="true"></span>
                 <div><small data-mt-player-chapter><?php esc_html_e('Now selected', 'astra-child'); ?></small><strong data-mt-player-title><?php echo esc_html($latest['title']); ?></strong></div>
             </div>
+            <p class="mt-listen__hook" data-mt-player-hook<?php echo $latest_hook === '' ? ' hidden' : ''; ?>><?php echo esc_html($latest_hook); ?></p>
             <audio data-mt-audio controls preload="metadata" src="<?php echo esc_url($latest['audio']); ?>"></audio>
             <div class="mt-listen__moment-actions" aria-label="<?php esc_attr_e('Living Mirror actions', 'astra-child'); ?>">
                 <button type="button" data-mt-save-moment><?php esc_html_e('Save this moment', 'astra-child'); ?></button>
@@ -118,9 +161,11 @@ function mirrortalk_render_listen_companion() {
             </button>
             <div id="mt-listen-queue" class="mt-listen__queue" hidden>
                 <?php foreach ($episodes as $index => $episode) : ?>
-                    <button type="button" class="mt-listen__episode<?php echo $index === 0 ? ' is-current' : ''; ?>" data-mt-episode data-audio="<?php echo esc_url($episode['audio']); ?>" data-title="<?php echo esc_attr($episode['title']); ?>" data-permalink="<?php echo esc_url($episode['permalink']); ?>" data-transcript="<?php echo esc_url(isset($episode['transcript']) ? $episode['transcript'] : ''); ?>" data-chapters="<?php echo esc_url(isset($episode['chapters']) ? $episode['chapters'] : ''); ?>">
+                    <?php $episode_duration = mirrortalk_format_episode_duration(isset($episode['duration']) ? $episode['duration'] : ''); ?>
+                    <?php $episode_hook = mirrortalk_normalize_episode_hook(isset($episode['hook']) ? $episode['hook'] : ''); ?>
+                    <button type="button" class="mt-listen__episode<?php echo $index === 0 ? ' is-current' : ''; ?>" data-mt-episode data-audio="<?php echo esc_url($episode['audio']); ?>" data-title="<?php echo esc_attr($episode['title']); ?>" data-duration="<?php echo esc_attr($episode_duration); ?>" data-hook="<?php echo esc_attr($episode_hook); ?>" data-permalink="<?php echo esc_url($episode['permalink']); ?>" data-transcript="<?php echo esc_url(isset($episode['transcript']) ? $episode['transcript'] : ''); ?>" data-chapters="<?php echo esc_url(isset($episode['chapters']) ? $episode['chapters'] : ''); ?>">
                         <span class="mt-listen__episode-index"><?php echo esc_html(str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT)); ?></span>
-                        <span><strong><?php echo esc_html($episode['title']); ?></strong><small><?php echo esc_html(trim($episode['date'] . ($episode['duration'] ? ' · ' . $episode['duration'] : ''))); ?></small></span>
+                        <span><strong><?php echo esc_html($episode['title']); ?></strong><small><?php echo esc_html(trim($episode['date'] . ($episode_duration ? ' · ' . $episode_duration : ''))); ?></small></span>
                         <span aria-hidden="true">▶</span>
                     </button>
                 <?php endforeach; ?>

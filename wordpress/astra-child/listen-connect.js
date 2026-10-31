@@ -69,6 +69,10 @@
     const queue = player.querySelector('.mt-listen__queue');
     const audio = player.querySelector('[data-mt-audio]');
     const title = player.querySelector('[data-mt-player-title]');
+    const hook = player.querySelector('[data-mt-player-hook]');
+    const launcherEyebrow = player.querySelector('[data-mt-listen-eyebrow]');
+    const launcherTitle = player.querySelector('[data-mt-listen-launcher-title]');
+    const launcherMeta = player.querySelector('[data-mt-listen-launcher-meta]');
     const popout = player.querySelector('[data-mt-popout]');
     const saveMoment = player.querySelector('[data-mt-save-moment]');
     const reflectMoment = player.querySelector('[data-mt-reflect-moment]');
@@ -84,6 +88,7 @@
     const reflectionInput = player.querySelector('[data-mt-reflection-input]');
     const reflectionSave = player.querySelector('[data-mt-reflection-save]');
     const audioStateKey = 'mt_audio_state_v1';
+    const navigationResumeKey = 'mt_audio_navigation_resume_v1';
     const momentsKey = 'mt_saved_moments_v1';
     const reflectionsKey = 'amt_saved_insights';
     let progressReported = new Set();
@@ -105,6 +110,7 @@
           audio: audio.currentSrc || audio.src,
           title: title.textContent,
           time: audio.currentTime || 0,
+          duration: audio.duration || 0,
           playing: !audio.paused,
           updated: Date.now()
         }));
@@ -120,6 +126,24 @@
     };
 
     const selectedEpisode = () => player.querySelector('[data-mt-episode].is-current') || player.querySelector('[data-mt-episode]');
+    const setEpisodePresentation = (episode, resumeTime = 0) => {
+      if (!episode) return;
+      const episodeTitle = episode.dataset.title || title.textContent.trim();
+      const duration = episode.dataset.duration || '';
+      const invitation = episode.dataset.hook || '';
+      title.textContent = episodeTitle;
+      if (launcherTitle) launcherTitle.textContent = episodeTitle;
+      if (launcherMeta) {
+        launcherMeta.textContent = duration;
+        launcherMeta.hidden = !duration;
+      }
+      if (hook) {
+        hook.textContent = invitation;
+        hook.hidden = !invitation;
+      }
+      if (launcherEyebrow) launcherEyebrow.textContent = resumeTime > 5 ? `Continue from ${formatTime(resumeTime)}` : 'Listen to the latest conversation';
+      player.classList.toggle('has-resume', resumeTime > 5);
+    };
     const momentRecord = () => {
       const episode = selectedEpisode();
       return {
@@ -210,7 +234,7 @@
         player.querySelectorAll('[data-mt-episode]').forEach((item) => item.classList.remove('is-current'));
         episode.classList.add('is-current');
         audio.src = episode.dataset.audio;
-        title.textContent = episode.dataset.title;
+        setEpisodePresentation(episode);
         progressReported = new Set();
         completionReported = false;
         engagementReported = false;
@@ -225,12 +249,33 @@
 
     try {
       const stored = JSON.parse(localStorage.getItem(audioStateKey) || '{}');
-      if (stored.audio) {
+      const storedTime = Number(stored.time) || 0;
+      const storedDuration = Number(stored.duration) || 0;
+      const stillUseful = storedTime > 5 && (!storedDuration || storedTime / storedDuration < 0.95) && Date.now() - Number(stored.updated || 0) < 30 * 24 * 60 * 60 * 1000;
+      if (stored.audio && stillUseful) {
         audio.src = stored.audio;
-        title.textContent = stored.title || title.textContent;
+        const matchingEpisode = Array.from(player.querySelectorAll('[data-mt-episode]')).find((episode) => episode.dataset.audio === stored.audio);
+        if (matchingEpisode) {
+          player.querySelectorAll('[data-mt-episode]').forEach((episode) => episode.classList.toggle('is-current', episode === matchingEpisode));
+          setEpisodePresentation(matchingEpisode, storedTime);
+          loadLivingData(matchingEpisode);
+        } else {
+          title.textContent = stored.title || title.textContent;
+          if (launcherTitle) launcherTitle.textContent = stored.title || launcherTitle.textContent;
+          if (launcherEyebrow) launcherEyebrow.textContent = `Continue from ${formatTime(storedTime)}`;
+          player.classList.add('has-resume');
+        }
         audio.addEventListener('loadedmetadata', () => {
-          const time = Number(stored.time) || 0;
-          if (time > 0) audio.currentTime = Math.min(time, audio.duration || time);
+          audio.currentTime = Math.min(storedTime, audio.duration || storedTime);
+          let recentNavigation = false;
+          try {
+            const marker = JSON.parse(sessionStorage.getItem(navigationResumeKey) || '{}');
+            recentNavigation = marker.audio === stored.audio && Date.now() - Number(marker.time || 0) < 20000;
+            sessionStorage.removeItem(navigationResumeKey);
+          } catch (_) {}
+          if (recentNavigation && stored.playing) audio.play().catch(() => {
+            if (launcherEyebrow) launcherEyebrow.textContent = `Continue from ${formatTime(storedTime)}`;
+          });
         }, { once: true });
       }
     } catch (_) { /* Keep the RSS-selected latest episode. */ }
@@ -395,10 +440,20 @@
     audio.addEventListener('ended', saveAudioState);
     window.addEventListener('pagehide', saveAudioState, { passive: true });
     audio.addEventListener('play', () => {
+      player.classList.add('is-playing');
+      if (launcherEyebrow) launcherEyebrow.textContent = 'Now playing';
       report('podcast_play');
       document.dispatchEvent(new CustomEvent('mt:podcast-play'));
     });
-    audio.addEventListener('pause', () => { if (!audio.ended && audio.currentTime > 0) report('podcast_pause', { progress_bucket: Math.round((audio.currentTime / (audio.duration || 1)) * 100) }); });
+    audio.addEventListener('pause', () => {
+      player.classList.remove('is-playing');
+      if (!audio.ended && audio.currentTime > 0) {
+        const resumable = audio.currentTime >= 5;
+        if (launcherEyebrow) launcherEyebrow.textContent = resumable ? `Continue from ${formatTime(audio.currentTime)}` : 'Listen to the latest conversation';
+        player.classList.toggle('has-resume', resumable);
+        report('podcast_pause', { progress_bucket: Math.round((audio.currentTime / (audio.duration || 1)) * 100) });
+      }
+    });
     audio.addEventListener('timeupdate', () => {
       if (!audio.duration) return;
       const percent = audio.currentTime / audio.duration * 100;
@@ -415,7 +470,16 @@
         const previousCue = transcriptRoot.querySelector('.is-active');
         if (previousCue) previousCue.classList.remove('is-active');
         const cue = transcriptRoot.querySelector(`[data-cue-index="${cueIndex}"]`);
-        if (cue) { cue.classList.add('is-active'); cue.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        if (cue) {
+          cue.classList.add('is-active');
+          // Transcript following is visual enhancement, not media work. Avoid
+          // a smooth layout/scroll animation during every cue transition—on
+          // long episodes it can dominate INP on otherwise lightweight pages.
+          const transcriptVisible = transcriptRoot.getClientRects().length > 0;
+          if (transcriptVisible && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            requestAnimationFrame(() => cue.scrollIntoView({ block: 'nearest', behavior: 'auto' }));
+          }
+        }
         activeCueIndex = cueIndex;
       }
       let chapterIndex = -1;
@@ -425,7 +489,11 @@
         activeChapterIndex = chapterIndex;
       }
     });
-    audio.addEventListener('ended', () => { if (!completionReported) { completionReported = true; report('podcast_complete', { progress_bucket: 100 }); } });
+    audio.addEventListener('ended', () => {
+      player.classList.remove('is-playing', 'has-resume');
+      if (launcherEyebrow) launcherEyebrow.textContent = 'Choose your next conversation';
+      if (!completionReported) { completionReported = true; report('podcast_complete', { progress_bucket: 100 }); }
+    });
     if ('mediaSession' in navigator && typeof navigator.mediaSession.setActionHandler === 'function') {
       try {
         navigator.mediaSession.setActionHandler('play', () => audio.play());
@@ -446,6 +514,13 @@
         windowPlayer.focus();
       }
     });
+
+    window.addEventListener('pagehide', () => {
+      if (audio.paused || audio.ended || !audio.currentTime) return;
+      try {
+        sessionStorage.setItem(navigationResumeKey, JSON.stringify({ audio: audio.currentSrc || audio.src, time: Date.now() }));
+      } catch (_) {}
+    }, { passive: true });
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !panel.hidden) setPanel(false);

@@ -88,7 +88,7 @@ add_action('admin_init', 'mirrortalk_purge_release_caches', 1);
 
 /** Queue bounded production-health work once after this stabilization release. */
 function mirrortalk_health_closure_upgrade() {
-    $version = '8.37.0';
+    $version = '8.40.3';
     if (get_option('mirrortalk_health_closure_version') === $version) return;
     update_option('mirrortalk_health_closure_version', $version, false);
     if (function_exists('mirrortalk_runtime_queue')) {
@@ -96,7 +96,11 @@ function mirrortalk_health_closure_upgrade() {
         mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 80);
         mirrortalk_runtime_queue('mirrortalk_intelligence_artifacts_refresh', array(), 150);
         mirrortalk_runtime_queue('mirrortalk_listen_health_event', array(), 210);
+        mirrortalk_runtime_queue('mirrortalk_quality_guardian_daily', array(), 270);
     }
+    delete_transient('mirrortalk_feed_episodes_v2');
+    mirrortalk_runtime_queue('mirrortalk_refresh_podcast_feed_now', array(), 5);
+    if (function_exists('mirrortalk_runtime_request_dispatch')) mirrortalk_runtime_request_dispatch();
 }
 add_action('after_switch_theme', 'mirrortalk_health_closure_upgrade', 90);
 add_action('admin_init', 'mirrortalk_health_closure_upgrade', 90);
@@ -168,6 +172,7 @@ require_once get_stylesheet_directory() . '/inc/content-normalizer.php';
 require_once get_stylesheet_directory() . '/inc/elementor-migration.php';
 require_once get_stylesheet_directory() . '/inc/navigation.php';
 require_once get_stylesheet_directory() . '/inc/contact-forms.php';
+require_once get_stylesheet_directory() . '/inc/plugin-retirement.php';
 require_once get_stylesheet_directory() . '/inc/question-of-the-day.php';
 
 /**

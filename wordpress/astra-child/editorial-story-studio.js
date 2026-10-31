@@ -12,6 +12,11 @@
   const report = (name, id, metadata = {}) => document.dispatchEvent(new CustomEvent('mt:intelligence-event', {
     detail: { name, metadata: { video_id: id, surface: 'story-studio', ...metadata } }
   }));
+  const podcastIsPlaying = () => Array.from(document.querySelectorAll('audio')).some((audio) => !audio.paused && !audio.ended);
+  const commandFrame = (iframe, func) => {
+    if (!iframe || !iframe.contentWindow) return;
+    iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), 'https://www.youtube-nocookie.com');
+  };
 
   document.querySelectorAll('[data-mt-story-video]').forEach((root) => {
     const button = root.querySelector('[data-mt-story-video-play]');
@@ -19,15 +24,16 @@
     const id = root.dataset.videoId;
     if (!button || !frame || !/^[\w-]{11}$/.test(id || '')) return;
     let loaded = false;
+    let iframe = null;
 
-    const load = (autoplay) => {
+    const load = (autoplay, intentional = false) => {
       if (loaded) return;
       loaded = true;
-      const iframe = document.createElement('iframe');
-      const startsMuted = autoplay && !reducedMotion && !saveData;
+      iframe = document.createElement('iframe');
+      const startsMuted = autoplay && !reducedMotion && !saveData && (intentional || !podcastIsPlaying());
       const params = new URLSearchParams({
         autoplay: startsMuted ? '1' : '0', mute: '1', controls: '1', rel: '0',
-        playsinline: '1', modestbranding: '1', origin: location.origin
+        playsinline: '1', modestbranding: '1', enablejsapi: '1', origin: location.origin
       });
       iframe.src = `https://www.youtube-nocookie.com/embed/${id}?${params.toString()}`;
       iframe.title = button.getAttribute('aria-label') || 'Mirror Talk video';
@@ -37,22 +43,28 @@
       frame.replaceChildren(iframe);
       root.classList.add('is-playing');
       button.hidden = true;
-      document.querySelectorAll('audio').forEach((audio) => { if (!audio.paused) audio.pause(); });
+      if (intentional) document.querySelectorAll('audio').forEach((audio) => { if (!audio.paused) audio.pause(); });
       report('youtube_video_ready', id, { muted: true, autoplay_requested: startsMuted });
-      if (startsMuted) report('youtube_video_start', id, { muted: true, autoplay_requested: true });
+      if (startsMuted) report('youtube_autoplay_requested', id, { muted: true });
     };
 
     button.addEventListener('click', () => {
       grantConsent();
       report('youtube_media_allowed', id, { source: 'inline-video' });
-      load(true);
+      load(true, true);
     }, { once: true });
 
     const observer = new IntersectionObserver((entries) => {
       const visible = Boolean(entries[0] && entries[0].isIntersecting && entries[0].intersectionRatio >= 0.5);
-      if (visible && hasConsent()) load(true);
+      if (visible && hasConsent() && !loaded) load(true, false);
+      else if (loaded && iframe) {
+        if (visible && !podcastIsPlaying() && !document.hidden && !reducedMotion && !saveData) commandFrame(iframe, 'playVideo');
+        else commandFrame(iframe, 'pauseVideo');
+      }
     }, { threshold: [0, 0.5] });
     observer.observe(root);
+    document.addEventListener('mt:podcast-play', () => commandFrame(iframe, 'pauseVideo'));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) commandFrame(iframe, 'pauseVideo'); });
   });
 
   document.querySelectorAll('[data-mt-story-audio]').forEach((audio) => {

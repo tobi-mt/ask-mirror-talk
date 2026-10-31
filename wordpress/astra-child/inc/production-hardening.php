@@ -19,6 +19,80 @@ add_action('init', function () {
     if (!is_admin()) @ini_set('display_errors', '0');
 }, PHP_INT_MAX);
 
+/**
+ * Close production debug logging at its source instead of merely hiding the
+ * warning.  Hostinger keeps wp-config.php outside some document roots, so both
+ * supported locations are inspected.  The write is intentionally narrow:
+ * only existing boolean WP_DEBUG / WP_DEBUG_LOG definitions are changed, the
+ * complete candidate is validated before an atomic same-directory rename, and
+ * no database credentials or config contents are copied into WordPress.
+ */
+function mirrortalk_harden_production_debug_config() {
+    if (!is_admin() || !current_user_can('manage_options')) return;
+    if (function_exists('wp_get_environment_type') && wp_get_environment_type() !== 'production') return;
+    if (get_option('mirrortalk_debug_config_hardened') === '8.39.0') return;
+
+    $paths = array(ABSPATH . 'wp-config.php', dirname(rtrim(ABSPATH, '/\\')) . '/wp-config.php');
+    $status = array('time' => time(), 'state' => 'not_writable');
+    foreach (array_unique($paths) as $path) {
+        if (!is_file($path) || !is_readable($path) || !is_writable($path)) continue;
+        $original = file_get_contents($path);
+        if (!is_string($original) || strpos($original, '<?php') === false || strpos($original, 'DB_NAME') === false) continue;
+
+        $updated = $original; $replacements = 0;
+        foreach (array('WP_DEBUG', 'WP_DEBUG_LOG', 'WP_DEBUG_DISPLAY') as $constant) {
+            $pattern = '/define\s*\(\s*([\'\"])' . preg_quote($constant, '/') . '\\1\s*,\s*(?:true|1|([\'\"])1\\2)\s*\)\s*;/i';
+            $updated = preg_replace($pattern, "define( '" . $constant . "', false );", $updated, -1, $count);
+            $replacements += (int) $count;
+        }
+        if ($updated === $original) {
+            if (defined('WP_DEBUG') && !WP_DEBUG && (!defined('WP_DEBUG_LOG') || !WP_DEBUG_LOG)) {
+                $status = array('time'=>time(),'state'=>'already_hardened','path'=>basename($path));
+                update_option('mirrortalk_debug_config_hardened', '8.39.0', false);
+            }
+            break;
+        }
+        if ($replacements < 1 || strlen($updated) < strlen($original) - 120 || strpos($updated, 'DB_NAME') === false) {
+            $status = array('time'=>time(),'state'=>'validation_failed','path'=>basename($path));
+            break;
+        }
+
+        $temporary = $path . '.mirrortalk-' . wp_generate_password(12, false, false) . '.tmp';
+        $permissions = fileperms($path) & 0777;
+        $written = file_put_contents($temporary, $updated, LOCK_EX);
+        if ($written !== strlen($updated)) { @unlink($temporary); continue; }
+        @chmod($temporary, $permissions ?: 0640);
+        if (!@rename($temporary, $path)) { @unlink($temporary); continue; }
+        clearstatcache(true, $path);
+        $verified = file_get_contents($path);
+        if (!is_string($verified) || hash('sha256', $verified) !== hash('sha256', $updated)) {
+            $status = array('time'=>time(),'state'=>'verification_failed','path'=>basename($path));
+            break;
+        }
+        $status = array('time'=>time(),'state'=>'hardened','path'=>basename($path),'replacements'=>$replacements);
+        update_option('mirrortalk_debug_config_hardened', '8.39.0', false);
+        break;
+    }
+    update_option('mirrortalk_debug_config_status', $status, false);
+}
+add_action('admin_init', 'mirrortalk_harden_production_debug_config', 2);
+
+/** Preserve Jetpack's recurrence while moving a genuinely overdue event. */
+function mirrortalk_recover_overdue_jetpack_scan() {
+    if (!function_exists('wp_get_scheduled_event')) return;
+    $event = wp_get_scheduled_event('jetpack_scan_refresh_states_event');
+    if (!$event || (int) $event->timestamp >= time() - 15 * MINUTE_IN_SECONDS) return;
+    $args = isset($event->args) ? (array) $event->args : array();
+    wp_unschedule_event((int) $event->timestamp, 'jetpack_scan_refresh_states_event', $args);
+    $scheduled = !empty($event->schedule)
+        ? wp_schedule_event(time() + MINUTE_IN_SECONDS, $event->schedule, 'jetpack_scan_refresh_states_event', $args)
+        : wp_schedule_single_event(time() + MINUTE_IN_SECONDS, 'jetpack_scan_refresh_states_event', $args);
+    update_option('mirrortalk_jetpack_cron_recovery', array(
+        'time'=>time(),'previous'=>(int)$event->timestamp,'schedule'=>(string)($event->schedule ?? ''),'scheduled'=>!is_wp_error($scheduled),
+    ), false);
+}
+add_action('admin_init', 'mirrortalk_recover_overdue_jetpack_scan', 3);
+
 function mirrortalk_recover_cron_runner() {
     if (get_transient('mirrortalk_cron_recovery_lock')) return;
     $next = wp_next_scheduled('action_scheduler_run_queue');

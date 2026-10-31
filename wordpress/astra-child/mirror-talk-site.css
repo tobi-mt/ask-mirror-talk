@@ -1175,9 +1175,19 @@ body,
   backdrop-filter: blur(16px);
   cursor: pointer;
 }
-.mt-listen__launcher > span:last-child { display: grid; text-align: left; }
+.mt-listen__launcher:hover,
+.mt-listen__launcher:focus,
+.mt-listen__launcher:focus-visible,
+.mt-listen__launcher[aria-expanded="true"] {
+  border-color: rgba(225, 183, 95, .58);
+  color: #fffaf3;
+  background: rgba(25, 18, 30, .98);
+}
+.mt-listen__launcher:focus-visible { outline: 3px solid var(--mt-gold); outline-offset: 3px; }
+.mt-listen__launcher > span:last-child { display: grid; width: min(260px, 34vw); min-width: 0; text-align: left; }
 .mt-listen__launcher small { color: #d1c6d2; font-size: 0.65rem; letter-spacing: 0.12em; text-transform: uppercase; }
-.mt-listen__launcher strong { font-size: 0.86rem; }
+.mt-listen__launcher strong { overflow: hidden; font-size: 0.86rem; text-overflow: ellipsis; white-space: nowrap; }
+.mt-listen__launcher em { margin-top: 2px; color: #a99eaa; font-size: .66rem; font-style: normal; }
 .mt-listen__pulse {
   display: grid;
   width: 36px;
@@ -1188,11 +1198,18 @@ body,
   background: var(--mt-gold);
 }
 .mt-listen__pulse span { margin-left: 2px; font-size: 0.68rem; }
+.mt-listen__pulse i { display: none; width: 3px; border-radius: 999px; background: #17111b; }
+.mt-listen.is-playing .mt-listen__pulse { display: flex; align-items: center; justify-content: center; gap: 3px; }
+.mt-listen.is-playing .mt-listen__pulse span { display: none; }
+.mt-listen.is-playing .mt-listen__pulse i { display: block; height: 9px; animation: mtListenWave .9s ease-in-out infinite alternate; }
+.mt-listen.is-playing .mt-listen__pulse i:nth-child(2) { height: 17px; animation-delay: -.3s; }
+.mt-listen.is-playing .mt-listen__pulse i:nth-child(3) { height: 12px; animation-delay: -.6s; }
 .mt-listen:not(.is-open) .mt-listen__pulse { animation: mtListenGlow 3.2s ease-in-out infinite; }
 @keyframes mtListenGlow {
   0%, 100% { box-shadow: 0 0 0 0 rgba(225, 183, 95, 0); }
   50% { box-shadow: 0 0 0 8px rgba(225, 183, 95, 0.12); }
 }
+@keyframes mtListenWave { to { height: 20px; } }
 .mt-listen__panel {
   position: absolute;
   bottom: 68px;
@@ -1259,6 +1276,7 @@ body,
 .mt-listen__now div { display: grid; min-width: 0; gap: 5px; }
 .mt-listen__now small { color: var(--mt-gold); font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .mt-listen__now strong { color: #fffaf3; line-height: 1.25; }
+.mt-listen__hook { margin: 15px 0 0; padding: 12px 14px; border-left: 2px solid var(--mt-gold); border-radius: 0 12px 12px 0; color: #d5c7d6; background: rgba(255,255,255,.035); font-size: .82rem; line-height: 1.55; }
 .mt-listen audio { width: 100%; margin-top: 18px; accent-color: var(--mt-coral); }
 .mt-listen__expand {
   display: flex;
@@ -1360,6 +1378,7 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .mt-listen__pulse { animation: none !important; }
+  .mt-listen__pulse i { animation: none !important; }
   .mt-listen__panel { animation: none !important; }
 }
 
@@ -1958,7 +1977,7 @@ body:has(.mt-topic-hub) .site-content > .ast-container > h1:first-child { displa
 .mt-contact-form { display: grid; gap: 20px; padding: clamp(24px,4vw,48px); border: 1px solid rgba(255,255,255,.15); border-radius: clamp(22px,3vw,38px); background: linear-gradient(145deg,rgba(255,255,255,.08),rgba(255,255,255,.025)); box-shadow: 0 34px 90px rgba(0,0,0,.3); }
 .mt-contact-form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .mt-contact-form label > span { display: block; margin-bottom: 7px; color: #eee4ed; font-size: .78rem; font-weight: 750; }
-.mt-contact-form :is(input[type='text'],input[type='email'],select,textarea) { width: 100%; min-height: 50px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.22); border-radius: 13px; outline: 0; color: #241a27; background: #fffaf3; box-shadow: none; font: inherit; }
+.mt-contact-form :is(input[type='text'],input[type='email'],input[type='url'],select,textarea) { width: 100%; min-height: 50px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.22); border-radius: 13px; outline: 0; color: #241a27; background: #fffaf3; box-shadow: none; font: inherit; }
 .mt-contact-form textarea { min-height: 180px; resize: vertical; }
 .mt-contact-form :is(input,select,textarea):focus { border-color: var(--mt-gold); box-shadow: 0 0 0 3px rgba(244,201,103,.18); }
 .mt-contact-form label > small { display: block; margin-top: 7px; color: #bfb3c1; }

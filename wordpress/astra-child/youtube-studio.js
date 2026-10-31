@@ -27,14 +27,12 @@
   const hasConsent = () => {
     try { return localStorage.getItem(consentKey) === 'granted'; } catch (_) { return false; }
   };
-  const podcastAudio = () => document.querySelector('[data-mt-audio],[data-mt-link-hub-audio]');
+  const podcastAudios = () => Array.from(document.querySelectorAll('[data-mt-audio],[data-mt-link-hub-audio],[data-mt-story-audio]'));
   const podcastIsPlaying = () => {
-    const audio = podcastAudio();
-    return audio && !audio.paused && !audio.ended;
+    return podcastAudios().some((audio) => !audio.paused && !audio.ended);
   };
   const pausePodcast = () => {
-    const audio = podcastAudio();
-    if (audio && !audio.paused) audio.pause();
+    podcastAudios().forEach((audio) => { if (!audio.paused) audio.pause(); });
   };
 
   const loadYouTubeApi = () => new Promise((resolve, reject) => {
@@ -222,5 +220,7 @@
   }, { threshold: [0, 0.5, 0.75] });
   observer.observe(media);
 
-  if (hasConsent()) showPreparingState();
+  // Do not show a loading state or request YouTube while the studio is still
+  // off-screen. The observer starts preparation only when the media is truly
+  // viewable, avoiding a misleading long-lived “Preparing…” card.
 })();

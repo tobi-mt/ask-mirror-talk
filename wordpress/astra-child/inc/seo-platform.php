@@ -414,6 +414,7 @@ function mirrortalk_seo_internal_repair_target($url) {
         'https://www.patreon.com/mirrortalk' => mirrortalk_campaign_url('https://www.patreon.com/MirrorTalk', 'link_repair', 'patreon'),
         'http://patreon.com/mirrortalk' => mirrortalk_campaign_url('https://www.patreon.com/MirrorTalk', 'link_repair', 'patreon'),
         'http://youtube.com/channel/ucfj3nbfvyjhsegciiu52eew' => mirrortalk_campaign_url('https://www.youtube.com/channel/UCFj3nBFVYJhsEGciiu52eEw/', 'link_repair', 'youtube'),
+        untrailingslashit(strtolower(home_url('/mt-podcast-episodes/'))) => home_url('/podcast-episodes/'),
     );
     if (isset($known[$normalized])) return esc_url_raw($known[$normalized]);
     if (mirrortalk_connector_host($url) !== mirrortalk_connector_host(home_url('/'))) return '';
@@ -440,11 +441,15 @@ function mirrortalk_seo_malformed_external_candidate($url) {
     $path = rawurldecode((string) wp_parse_url($url, PHP_URL_PATH));
     $path = ltrim(trim($path), '/');
     if (!$path || strlen($path) > 500) return '';
-    $segments = explode('/', $path, 2);
-    $host = strtolower(rtrim($segments[0], '.'));
-    if (!preg_match('/^(?:www\.)?[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,24}$/i', $host)) return '';
+    // Some legacy editors prefixed the current post slug before the external
+    // hostname (for example /article/www.example.com).  Find the first real
+    // hostname at a path boundary instead of assuming it is segment one.
+    if (!preg_match('#(?:^|/)((?:www\.)?[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,24})(?:/|$)#i', $path, $host_match, PREG_OFFSET_CAPTURE)) return '';
+    $host = strtolower(rtrim($host_match[1][0], '.'));
     if ($host === $site_host || preg_match('/(?:^|\.)mirrortalkpodcast\.com$/i', $host)) return '';
-    $candidate = 'https://' . $host . (!empty($segments[1]) ? '/' . ltrim($segments[1], '/') : '/');
+    $host_end = (int) $host_match[1][1] + strlen($host_match[1][0]);
+    $suffix = ltrim(substr($path, $host_end), '/');
+    $candidate = 'https://' . $host . ($suffix !== '' ? '/' . $suffix : '/');
     return esc_url_raw($candidate, array('https'));
 }
 
@@ -540,13 +545,17 @@ function mirrortalk_seo_cleanup_broken_links() {
     $next = $cursor + count($batch);
     update_option('mirrortalk_broken_cleanup_cursor', $next >= count($broken_keys) ? 0 : $next, false);
     if ($next < count($broken_keys)) mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links_continue', array(), 45);
+    else {
+        update_option('mirrortalk_broken_cleanup_completed', array('time'=>time(),'checked'=>count($broken_keys)), false);
+        if (function_exists('mirrortalk_pipeline_request')) mirrortalk_pipeline_request('link-repair');
+    }
 }
 add_action('mirrortalk_seo_cleanup_broken_links', function () { return mirrortalk_runtime_run('broken_link_cleanup', 'mirrortalk_seo_cleanup_broken_links', 10 * MINUTE_IN_SECONDS); });
 add_action('mirrortalk_seo_cleanup_broken_links_continue', 'mirrortalk_seo_cleanup_broken_links');
 
 function mirrortalk_seo_schedule_clean_link_upgrade() {
-    if (get_option('mirrortalk_clean_link_guardian_version') === '1.2.0') return;
-    update_option('mirrortalk_clean_link_guardian_version', '1.2.0', false);
+    if (get_option('mirrortalk_clean_link_guardian_version') === '1.3.0') return;
+    update_option('mirrortalk_clean_link_guardian_version', '1.3.0', false);
     mirrortalk_runtime_queue('mirrortalk_seo_crawl', array(), 20);
     mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 90);
 }

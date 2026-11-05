@@ -6,6 +6,53 @@
  */
 if (!defined('ABSPATH')) exit;
 
+/**
+ * Retire duplicated legacy presentation blocks before Gutenberg renders them.
+ * Stored content is never modified. The owned template supplies the page
+ * visual, and Story Studio supplies the compact, measured episode player.
+ */
+function mirrortalk_remove_duplicate_editorial_blocks($content) {
+    if (is_admin() || !is_singular(array('post', 'page')) || !in_the_loop() || !is_main_query()) return $content;
+    if (!function_exists('parse_blocks') || !function_exists('serialize_blocks')) return $content;
+    $post_id = get_the_ID();
+    $remove_featured = get_post_type($post_id) === 'page'
+        && !is_front_page()
+        && !is_page(array('ask-mirror-talk', 'contact', 'join-us'))
+        && !(function_exists('mirrortalk_is_trust_page') && mirrortalk_is_trust_page($post_id));
+    $featured_id = $remove_featured ? (int) get_post_thumbnail_id($post_id) : 0;
+    $story_owned = !empty(get_post_meta($post_id, '_mt_composer_v2_result', true));
+    if ($story_owned && function_exists('mirrortalk_story_studio_settings')) {
+        $settings = mirrortalk_story_studio_settings($post_id);
+        $story_owned = !empty($settings['enabled']);
+    }
+    $clean = function ($blocks) use (&$clean, $featured_id, $story_owned) {
+        $kept = array();
+        foreach ((array) $blocks as $block) {
+            $name = (string) ($block['blockName'] ?? '');
+            if ($story_owned && $name === 'jetpack/podcast-player') continue;
+            if ($featured_id && $name === 'core/image' && (int) ($block['attrs']['id'] ?? 0) === $featured_id) continue;
+            if (!empty($block['innerBlocks'])) $block['innerBlocks'] = $clean($block['innerBlocks']);
+            $kept[] = $block;
+        }
+        return $kept;
+    };
+    return serialize_blocks($clean(parse_blocks((string) $content)));
+}
+add_filter('the_content', 'mirrortalk_remove_duplicate_editorial_blocks', 8);
+
+/** Intercept dynamic Jetpack rendering that occurs after the_content filters. */
+function mirrortalk_retire_owned_legacy_podcast_block($block_content, $block) {
+    if (($block['blockName'] ?? '') !== 'jetpack/podcast-player' || !is_singular(array('post', 'page'))) return $block_content;
+    $post_id = get_queried_object_id();
+    if (!$post_id || empty(get_post_meta($post_id, '_mt_composer_v2_result', true))) return $block_content;
+    if (function_exists('mirrortalk_story_studio_settings')) {
+        $settings = mirrortalk_story_studio_settings($post_id);
+        if (empty($settings['enabled'])) return $block_content;
+    }
+    return '';
+}
+add_filter('render_block', 'mirrortalk_retire_owned_legacy_podcast_block', 20, 2);
+
 /** Return true only for the deliberately narrow paragraph shapes we repair. */
 function mirrortalk_semantic_paragraph_attrs_are_safe($attrs) {
     $attrs = trim((string) $attrs);

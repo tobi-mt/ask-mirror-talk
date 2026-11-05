@@ -71,7 +71,7 @@ function mirrortalk_intelligence_allowed_events() {
         'youtube_video_unmuted', 'youtube_video_muted', 'youtube_autoplay_blocked',
         'youtube_autoplay_fallback', 'youtube_video_error', 'youtube_api_error',
         'internal_search', 'safe_topic_view', 'listen_platform_selected', 'living_mirror_moment_saved',
-        'link_hub_action',
+        'link_hub_action', 'support_checkout_opened',
     );
 }
 

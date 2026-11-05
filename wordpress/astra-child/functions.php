@@ -88,7 +88,7 @@ add_action('admin_init', 'mirrortalk_purge_release_caches', 1);
 
 /** Queue bounded production-health work once after this stabilization release. */
 function mirrortalk_health_closure_upgrade() {
-    $version = '8.40.3';
+    $version = '8.45.0';
     if (get_option('mirrortalk_health_closure_version') === $version) return;
     update_option('mirrortalk_health_closure_version', $version, false);
     if (function_exists('mirrortalk_runtime_queue')) {
@@ -174,6 +174,7 @@ require_once get_stylesheet_directory() . '/inc/navigation.php';
 require_once get_stylesheet_directory() . '/inc/contact-forms.php';
 require_once get_stylesheet_directory() . '/inc/plugin-retirement.php';
 require_once get_stylesheet_directory() . '/inc/question-of-the-day.php';
+require_once get_stylesheet_directory() . '/inc/community-support.php';
 
 /**
  * Consistency mode: full-site service workers created several independent HTML

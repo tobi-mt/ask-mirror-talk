@@ -5,8 +5,10 @@ get_header();
 $is_ask_page = is_page('ask-mirror-talk');
 $is_contact_page = is_page(array('contact', 'join-us'));
 $is_trust_page = function_exists('mirrortalk_is_trust_page') && mirrortalk_is_trust_page();
+$is_outreach_page = is_page('feed-the-children');
+$is_editorial_page = !$is_ask_page && !$is_contact_page && !$is_trust_page && !$is_outreach_page;
 ?>
-<main id="primary" class="site-main mt-page<?php echo $is_ask_page ? ' mt-page--ask' : ''; ?><?php echo $is_trust_page ? ' mt-page--trust' : ''; ?>">
+<main id="primary" class="site-main mt-page<?php echo $is_ask_page ? ' mt-page--ask' : ''; ?><?php echo $is_trust_page ? ' mt-page--trust' : ''; ?><?php echo $is_outreach_page ? ' mt-page--outreach' : ''; ?><?php echo $is_editorial_page ? ' mt-page--editorial' : ''; ?>">
 <?php while (have_posts()) : the_post(); ?>
     <?php if ($is_trust_page) : $trust = mirrortalk_trust_page_details(get_the_ID()); ?>
         <header class="mt-trust-hero">

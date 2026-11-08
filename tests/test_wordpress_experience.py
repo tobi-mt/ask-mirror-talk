@@ -254,6 +254,15 @@ def test_production_health_closure_is_bounded_and_evidence_led():
     assert ".home .mt-listen__launcher" in css
 
 
+def test_unsupported_legacy_tiff_images_receive_reversible_browser_fallbacks():
+    normalizer = (THEME_DIR / "inc" / "content-normalizer.php").read_text()
+
+    assert "\\.tiff?" in normalizer
+    assert "mirrortalk_fallback_visual($post_id)" in normalizer
+    assert "mt-document-visual__image--fallback" in normalizer
+    assert "Stored post content remains untouched" in normalizer
+
+
 def test_rss_editorial_pipeline_is_bounded_review_first_and_reversible():
     functions = (THEME_DIR / "functions.php").read_text()
     pipeline = (THEME_DIR / "inc" / "rss-editorial-ingestion.php").read_text()
@@ -950,6 +959,28 @@ def test_youtube_studio_prevents_overlap_and_black_autoplay_state():
     assert "player = event.target" in js
     assert "typeof player.pauseVideo === 'function'" in js
     assert "typeof player.isMuted !== 'function' ? true : player.isMuted()" in js
+
+
+def test_story_video_ignores_headings_inside_forms_and_components():
+    php = (THEME_DIR / "inc" / "editorial-story-studio.php").read_text()
+
+    assert "(form|aside|nav|figure|blockquote)" in php
+    assert "str_repeat(' ', strlen($match[0]))" in php
+    assert "(string) $editorial_scan" in php
+
+
+def test_editorial_headings_wrap_unbroken_legacy_urls():
+    css = (THEME_DIR / "mirror-talk-site.css").read_text()
+
+    assert ".mt-editorial-content h2.mt-semantic-heading { word-break: break-word; }" in css
+
+
+def test_confirmed_missing_legacy_image_uses_branded_fallback():
+    php = (THEME_DIR / "inc" / "content-normalizer.php").read_text()
+
+    assert "/2021\\/03\\/ikeoluwapo-oluwayemi-835x1024\\.png" in php
+    assert "mirrortalk_fallback_visual" in php
+    assert "mt-document-visual__image--fallback" in php
 
 
 def test_first_party_contact_form_replaces_plugin_form_and_is_protected():

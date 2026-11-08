@@ -288,6 +288,20 @@ function mirrortalk_normalize_editorial_content($content) {
     if (strpos((string) $content, 'mirror-talk:preserve-format') !== false) return $content;
 
     $post_id = get_the_ID();
+
+    // TIFF is not consistently renderable in browsers. The named 2021 upload
+    // was also confirmed missing by the exhaustive live crawler and by a direct
+    // origin request. Replace only these known-unrenderable sources at render
+    // time while preserving authored alt text. Stored post content remains untouched.
+    $content = preg_replace_callback('/<img\b[^>]*\bsrc=("|\')([^"\']*(?:\.tiff?|\/2021\/03\/ikeoluwapo-oluwayemi-835x1024\.png))(?:\?[^"\']*)?\1[^>]*>/i', function ($match) use ($post_id) {
+        $visual = function_exists('mirrortalk_fallback_visual') ? mirrortalk_fallback_visual($post_id) : array();
+        if (empty($visual['url'])) return $match[0];
+        $alt = '';
+        if (preg_match('/\balt=("|\')([^"\']*)\1/i', $match[0], $alt_match)) $alt = html_entity_decode($alt_match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if ($alt === '') $alt = sprintf(__('Atmospheric artwork for %s', 'astra-child'), get_the_title($post_id));
+        return '<img class="mt-document-visual__image mt-document-visual__image--fallback" src="' . esc_url($visual['url']) . '" width="' . esc_attr((string) $visual['width']) . '" height="' . esc_attr((string) $visual['height']) . '" alt="' . esc_attr($alt) . '" loading="lazy" decoding="async">';
+    }, (string) $content);
+
     $decisions = function_exists('mirrortalk_composer_v2_decisions') ? mirrortalk_composer_v2_decisions($post_id) : array();
     if (!isset($decisions['semantic_formatting']) || !empty($decisions['semantic_formatting']['enabled'])) {
         $content = mirrortalk_semantic_repair_content($content);

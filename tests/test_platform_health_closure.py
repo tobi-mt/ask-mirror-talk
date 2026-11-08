@@ -34,3 +34,50 @@ def test_transcript_following_does_not_add_smooth_scroll_inp_work():
     assert "requestAnimationFrame" in player
     assert "behavior: 'auto'" in player
     assert "behavior: 'smooth'" not in player
+
+
+def test_public_security_headers_are_conservative_and_complete():
+    hardening = (THEME_DIR / "inc" / "production-hardening.php").read_text()
+
+    assert "mirrortalk_public_security_headers" in hardening
+    for header in (
+        "X-Content-Type-Options",
+        "X-Frame-Options",
+        "Referrer-Policy",
+        "Permissions-Policy",
+        "Strict-Transport-Security",
+    ):
+        assert header in hardening
+    assert "Content-Security-Policy']" not in hardening
+    assert "is_ssl()" in hardening
+    assert "header_remove('X-Powered-By')" in hardening
+
+
+def test_owned_surfaces_drop_legacy_runtime_cost_and_preload_responsive_lcp_art():
+    functions = (THEME_DIR / "functions.php").read_text()
+
+    assert "'jquery', 'jquery-core', 'jquery-migrate', 'astra-theme-js'" in functions
+    assert "'/astra-addon/'" in functions
+    assert "'/themes/astra/assets/js/'" in functions
+    assert "mirror-talk-hero-atmosphere-900.avif" in functions
+    assert "media=\"(max-width: 900px)\"" in functions
+    assert "mirror-talk-hero-atmosphere-1600.avif" in functions
+
+
+def test_listen_route_owns_mobile_controls_without_floating_collisions():
+    player = (THEME_DIR / "inc" / "listen-and-connect.php").read_text()
+    journey = (THEME_DIR / "inc" / "journey.php").read_text()
+    css = (THEME_DIR / "mirror-talk-site.css").read_text()
+
+    assert "get_query_var('mirror_listen')" in player
+    assert "get_query_var('mirror_listen')" in journey
+    assert "font-size:clamp(2.65rem,13vw,3.65rem)" in css
+    assert "overflow-wrap:anywhere" in css
+
+
+def test_not_found_page_preserves_mobile_safe_area_and_width():
+    css = (THEME_DIR / "mirror-talk-site.css").read_text()
+
+    assert ".mt-not-found { display: grid; box-sizing: border-box; width: 100%; max-width: 100%" in css
+    assert "env(safe-area-inset-left)" in css
+    assert ".mt-not-found * { box-sizing: border-box; }" in css

@@ -9,8 +9,14 @@ import time
 from app.api.rate_limit import enforce_rate_limit, clear_rate_limits, _rate_limit_bucket, _daily_limit_bucket
 from fastapi import HTTPException
 
-def test_rate_limiting():
+def run_rate_limiting_check():
     """Test both minute and daily rate limits."""
+    from app.core.config import settings
+
+    original_per_minute = settings.rate_limit_per_minute
+    original_per_day = settings.rate_limit_per_day
+    settings.rate_limit_per_minute = 10
+    settings.rate_limit_per_day = 100
     
     print("\n" + "="*80)
     print("🧪 TESTING RATE LIMIT LOGIC")
@@ -34,15 +40,21 @@ def test_rate_limiting():
         try:
             enforce_rate_limit(test_ip)
             print("  ✗ FAILED: Should have been rate limited!")
+            settings.rate_limit_per_minute = original_per_minute
+            settings.rate_limit_per_day = original_per_day
             return False
         except HTTPException as e:
             if e.status_code == 429:
                 print(f"  ✓ Correctly blocked with 429: {e.detail}")
             else:
                 print(f"  ✗ FAILED: Wrong status code {e.status_code}")
+                settings.rate_limit_per_minute = original_per_minute
+                settings.rate_limit_per_day = original_per_day
                 return False
     except Exception as e:
         print(f"  ✗ FAILED: Unexpected error: {e}")
+        settings.rate_limit_per_minute = original_per_minute
+        settings.rate_limit_per_day = original_per_day
         return False
     
     print("\n✅ Per-minute limit test PASSED\n")
@@ -77,6 +89,8 @@ def test_rate_limiting():
                 print(f"  ℹ️  Daily limit logic is correct but constrained by minute limit in tests")
     except Exception as e:
         print(f"  ✗ FAILED: Unexpected error: {e}")
+        settings.rate_limit_per_minute = original_per_minute
+        settings.rate_limit_per_day = original_per_day
         return False
     
     print("\n✅ Per-day limit test PASSED\n")
@@ -95,6 +109,8 @@ def test_rate_limiting():
         print(f"  ✓ Daily bucket has {len(_daily_limit_bucket)} IPs")
     except Exception as e:
         print(f"  ✗ FAILED: {e}")
+        settings.rate_limit_per_minute = original_per_minute
+        settings.rate_limit_per_day = original_per_day
         return False
     
     print("\n✅ IP isolation test PASSED\n")
@@ -114,6 +130,8 @@ def test_rate_limiting():
         try:
             enforce_rate_limit(test_ip3)
             print("  ✗ FAILED: Should be rate limited")
+            settings.rate_limit_per_minute = original_per_minute
+            settings.rate_limit_per_day = original_per_day
             return False
         except HTTPException:
             print("  ✓ Rate limited as expected")
@@ -123,17 +141,25 @@ def test_rate_limiting():
         print("  ℹ️  from the bucket, allowing new requests")
     except Exception as e:
         print(f"  ✗ FAILED: {e}")
+        settings.rate_limit_per_minute = original_per_minute
+        settings.rate_limit_per_day = original_per_day
         return False
     
     print("\n✅ Window expiry test PASSED (conceptual)\n")
     
     # Clean up
     clear_rate_limits()
+    settings.rate_limit_per_minute = original_per_minute
+    settings.rate_limit_per_day = original_per_day
     
     print("="*80)
     print("✅ ALL RATE LIMIT TESTS PASSED!")
     print("="*80 + "\n")
     return True
+
+
+def test_rate_limiting():
+    assert run_rate_limiting_check()
 
 
 def test_same_question_daily_limit():
@@ -174,5 +200,5 @@ def test_same_question_daily_limit():
         clear_rate_limits()
 
 if __name__ == "__main__":
-    success = test_rate_limiting()
+    success = run_rate_limiting_check()
     sys.exit(0 if success else 1)

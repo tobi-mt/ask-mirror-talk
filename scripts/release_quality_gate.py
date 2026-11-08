@@ -6,9 +6,43 @@ import json
 import re
 import sys
 import urllib.request
+from html.parser import HTMLParser
 
 ROOT = Path(__file__).resolve().parents[1]
 THEME = ROOT / "wordpress" / "astra-child"
+
+
+class PublicPageAudit(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.main_count = 0
+        self.h1_count = 0
+        self.canonical_count = 0
+        self.description_count = 0
+        self.jsonld_count = 0
+        self.images_missing_alt = 0
+        self.external_scripts = 0
+        self.stylesheets = 0
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        tag = tag.lower()
+        if tag == "main":
+            self.main_count += 1
+        elif tag == "h1":
+            self.h1_count += 1
+        elif tag == "link" and "canonical" in values.get("rel", "").lower().split():
+            self.canonical_count += 1
+        elif tag == "meta" and values.get("name", "").lower() == "description":
+            self.description_count += 1
+        elif tag == "script" and values.get("type", "").lower() == "application/ld+json":
+            self.jsonld_count += 1
+        elif tag == "img" and "alt" not in values:
+            self.images_missing_alt += 1
+        if tag == "script" and values.get("src"):
+            self.external_scripts += 1
+        elif tag == "link" and "stylesheet" in values.get("rel", "").lower().split():
+            self.stylesheets += 1
 
 
 def local_checks():
@@ -66,6 +100,7 @@ def local_checks():
         "broken links require GET confirmation": "mirrortalk_seo_confirm_link" in (THEME / "inc" / "seo-platform.php").read_text(),
         "broken links are cleaned per source": "md5($post->ID . '|' . $url)" in (THEME / "inc" / "seo-platform.php").read_text(),
         "broken-link cleanup is bounded": "mirrortalk_seo_cleanup_broken_links_continue" in (THEME / "inc" / "seo-platform.php").read_text(),
+        "public security headers": all(marker in (THEME / "inc" / "production-hardening.php").read_text() for marker in ("X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy", "Strict-Transport-Security")),
     }
     failures.extend(label for label, passed in expectations.items() if not passed)
     return failures
@@ -81,8 +116,25 @@ def remote_checks(base):
                 body = response.read(2_000_000).decode("utf-8", "replace")
                 if response.status != 200:
                     failures.append(f"{path}: HTTP {response.status}")
-                if path in ("/", "/listen/", "/listen-connect/", "/podcast-episodes/", "/blog/", "/ask-mirror-talk/", "/contact/") and not re.search(r"<main\b", body, re.I):
-                    failures.append(f"{path}: no main landmark")
+                if path in ("/", "/listen/", "/listen-connect/", "/podcast-episodes/", "/blog/", "/ask-mirror-talk/", "/contact/"):
+                    audit = PublicPageAudit()
+                    audit.feed(body)
+                    owned_surface = path in ("/", "/listen/", "/listen-connect/", "/podcast-episodes/", "/blog/")
+                    script_budget = 12 if owned_surface else 20
+                    style_budget = 6 if owned_surface else 12
+                    for label, valid in (
+                        ("one main landmark", audit.main_count == 1),
+                        ("one H1", audit.h1_count == 1),
+                        ("one canonical", audit.canonical_count == 1),
+                        ("one meta description", audit.description_count == 1),
+                        ("JSON-LD graph", audit.jsonld_count >= 1),
+                        ("image alt attributes", audit.images_missing_alt == 0),
+                        (f"{script_budget} or fewer external scripts", audit.external_scripts <= script_budget),
+                        (f"{style_budget} or fewer stylesheets", audit.stylesheets <= style_budget),
+                        ("HTML below 250 KB", len(body.encode("utf-8")) <= 250_000),
+                    ):
+                        if not valid:
+                            failures.append(f"{path}: expected {label}")
         except Exception as error:
             failures.append(f"{path}: {error}")
     return failures

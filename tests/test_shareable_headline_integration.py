@@ -26,7 +26,7 @@ from app.qa.answer import (
 )
 
 
-def test_extraction_fallback():
+def check_extraction_fallback():
     """Test that sentence extraction works as fallback."""
     print("\n" + "="*70)
     print("TEST 1: Sentence Extraction Fallback")
@@ -64,7 +64,7 @@ def test_extraction_fallback():
     return passed == len(test_cases)
 
 
-def test_headline_quality_criteria():
+def check_headline_quality_criteria():
     """Test that headlines meet quality standards."""
     print("\n" + "="*70)
     print("TEST 2: Headline Quality Criteria")
@@ -108,8 +108,10 @@ def test_headline_quality_criteria():
         words = len(headline.split())
         length = len(headline)
         ends_properly = headline[-1] in ".!?" if headline else False
+        not_question = not headline.endswith("?")
+        no_meta = "this reflection" not in headline.lower()
         
-        if not (40 <= length <= 180 and 6 <= words <= 26 and ends_properly):
+        if not (40 <= length <= 180 and 6 <= words <= 26 and ends_properly and not_question and no_meta):
             print(f"✅ Correctly rejected: {headline}")
             bad_passed += 1
         else:
@@ -121,7 +123,7 @@ def test_headline_quality_criteria():
     return total_passed == total
 
 
-def test_compose_answer_integration():
+def check_compose_answer_integration():
     """Test that compose_answer includes shareable headline."""
     print("\n" + "="*70)
     print("TEST 3: Integration with compose_answer()")
@@ -178,7 +180,7 @@ def test_compose_answer_integration():
         return False
 
 
-def test_real_headline_generation():
+def check_real_headline_generation():
     """Test headline generation with realistic examples."""
     print("\n" + "="*70)
     print("TEST 4: Real Headline Generation")
@@ -233,10 +235,10 @@ def main():
     print("="*70)
     
     results = {
-        "Extraction Fallback": test_extraction_fallback(),
-        "Quality Criteria": test_headline_quality_criteria(),
-        "compose_answer Integration": test_compose_answer_integration(),
-        "Real Generation": test_real_headline_generation(),
+        "Extraction Fallback": check_extraction_fallback(),
+        "Quality Criteria": check_headline_quality_criteria(),
+        "compose_answer Integration": check_compose_answer_integration(),
+        "Real Generation": check_real_headline_generation(),
     }
     
     print("\n" + "="*70)
@@ -259,6 +261,22 @@ def main():
     else:
         print(f"\n⚠️  {total_count - passed_count} test suite(s) failed")
         return 1
+
+
+def test_extraction_fallback():
+    assert check_extraction_fallback()
+
+
+def test_headline_quality_criteria():
+    assert check_headline_quality_criteria()
+
+
+def test_compose_answer_integration():
+    assert check_compose_answer_integration()
+
+
+def test_real_headline_generation():
+    assert check_real_headline_generation()
 
 
 if __name__ == "__main__":

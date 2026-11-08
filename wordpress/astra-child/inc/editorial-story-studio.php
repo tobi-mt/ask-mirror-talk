@@ -300,7 +300,15 @@ function mirrortalk_story_studio_insert_video($content, $module) {
         $start = strpos($content, $class);
         if ($start !== false && preg_match('/<\/(?:section|aside)>/i', $content, $close, PREG_OFFSET_CAPTURE, $start)) $search_from = max($search_from, $close[0][1] + strlen($close[0][0]));
     }
-    if (preg_match_all('/<h2\b[^>]*>/i', $content, $headings, PREG_OFFSET_CAPTURE, $search_from) && count($headings[0]) >= 2) {
+    // Forms and supporting components can contain their own H2s. Preserve the
+    // byte offsets while masking those blocks so an editorial media module is
+    // never injected into a subscription form, navigation or nested aside.
+    $editorial_scan = preg_replace_callback(
+        '/<(form|aside|nav|figure|blockquote)\b[^>]*>.*?<\/\1>/is',
+        static function ($match) { return str_repeat(' ', strlen($match[0])); },
+        $content
+    );
+    if (preg_match_all('/<h2\b[^>]*>/i', (string) $editorial_scan, $headings, PREG_OFFSET_CAPTURE, $search_from) && count($headings[0]) >= 2) {
         $position = $headings[0][1][1];
         return substr($content, 0, $position).$module.substr($content, $position);
     }

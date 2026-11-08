@@ -2,6 +2,29 @@
 /** Production recovery, attribution and low-risk content hygiene. */
 if (!defined('ABSPATH')) { exit; }
 
+/**
+ * Add conservative response protections that are safe for the public WordPress
+ * experience.  A restrictive Content-Security-Policy is deliberately not
+ * emitted here: the site contains approved podcast, video, analytics and
+ * payment integrations, and an incomplete policy would be a functional
+ * regression.  CSP remains a host-level, report-first rollout.
+ */
+function mirrortalk_public_security_headers($headers) {
+    if (is_admin() || (defined('REST_REQUEST') && REST_REQUEST)) return $headers;
+
+    $headers['X-Content-Type-Options'] = 'nosniff';
+    $headers['X-Frame-Options'] = 'SAMEORIGIN';
+    $headers['Referrer-Policy'] = 'strict-origin-when-cross-origin';
+    $headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=(), browsing-topics=()';
+
+    if (is_ssl() && (!function_exists('wp_get_environment_type') || wp_get_environment_type() === 'production')) {
+        $headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+    }
+    return $headers;
+}
+add_filter('wp_headers', 'mirrortalk_public_security_headers', 900);
+add_action('send_headers', function () { header_remove('X-Powered-By'); }, PHP_INT_MAX);
+
 function mirrortalk_campaign_url($url, $surface = 'website', $content = '') {
     $url = esc_url_raw((string) $url);
     if (!$url || !in_array(wp_parse_url($url, PHP_URL_SCHEME), array('http', 'https'), true)) return $url;

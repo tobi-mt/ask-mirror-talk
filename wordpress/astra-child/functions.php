@@ -88,7 +88,7 @@ add_action('admin_init', 'mirrortalk_purge_release_caches', 1);
 
 /** Queue bounded production-health work once after this stabilization release. */
 function mirrortalk_health_closure_upgrade() {
-    $version = '8.45.0';
+    $version = '8.46.7';
     if (get_option('mirrortalk_health_closure_version') === $version) return;
     update_option('mirrortalk_health_closure_version', $version, false);
     if (function_exists('mirrortalk_runtime_queue')) {
@@ -233,8 +233,9 @@ add_action('wp_head', 'mirrortalk_release_marker', 0);
 
 function mirrortalk_preload_home_art() {
     if (!is_front_page()) return;
-    $art = get_stylesheet_directory_uri() . '/assets/art/mirror-talk-hero-atmosphere-1600.avif';
-    echo '<link rel="preload" as="image" type="image/avif" fetchpriority="high" href="' . esc_url($art) . '">';
+    $base = get_stylesheet_directory_uri() . '/assets/art/';
+    echo '<link rel="preload" as="image" type="image/avif" fetchpriority="high" media="(max-width: 900px)" href="' . esc_url($base . 'mirror-talk-hero-atmosphere-900.avif') . '">' . "\n";
+    echo '<link rel="preload" as="image" type="image/avif" fetchpriority="high" media="(min-width: 901px)" href="' . esc_url($base . 'mirror-talk-hero-atmosphere-1600.avif') . '">' . "\n";
 }
 add_action('wp_head', 'mirrortalk_preload_home_art', 2);
 
@@ -329,7 +330,7 @@ function mirrortalk_streamline_owned_home_assets() {
         'wp-block-library', 'wp-block-library-theme',
     );
     $scripts = array(
-        'jquery-migrate', 'jp-tracks', 'jp-tracks-functions', 'swv', 'contact-form-7',
+        'jquery', 'jquery-core', 'jquery-migrate', 'astra-theme-js', 'jp-tracks', 'jp-tracks-functions', 'swv', 'contact-form-7',
         'starter-templates-zip-preview', 'hostinger-reach-embed', 'uagb-block-positioning-js',
         'uagb-counter-js', 'uagb-countUp-js', 'uagb-button-child-js', 'uagb-testimonial-js',
         'uagb-imagesloaded', 'uagb-slick-js', 'uagb-aos-js', 'uagb-animation-js',
@@ -339,14 +340,18 @@ function mirrortalk_streamline_owned_home_assets() {
     foreach ($styles as $handle) wp_dequeue_style($handle);
     foreach ($scripts as $handle) wp_dequeue_script($handle);
 
-    // Spectra may register per-post generated handles whose names cannot be
-    // known in advance. Archive queries can enqueue dozens of those files even
-    // though the owned templates render their own cards instead of block HTML.
+    // Spectra and Astra Pro register generated handles whose names can change
+    // between releases. Owned surfaces render their own navigation, cards and
+    // interactions, so these compatibility assets add layout work without a
+    // matching component. Legacy and editorial pages retain the full stacks.
     foreach (array(wp_styles(), wp_scripts()) as $registry) {
         foreach ((array) $registry->queue as $handle) {
             $registered = $registry->registered[$handle] ?? null;
             $source = $registered ? (string) $registered->src : '';
-            if (strpos($source, '/uploads/uag-plugin/assets/') === false) continue;
+            $is_spectra = strpos($source, '/uploads/uag-plugin/assets/') !== false;
+            $is_astra_addon = strpos($source, '/astra-addon/') !== false;
+            $is_astra_frontend = $registry instanceof WP_Scripts && strpos($source, '/themes/astra/assets/js/') !== false;
+            if (!$is_spectra && !$is_astra_addon && !$is_astra_frontend) continue;
             $registry instanceof WP_Styles ? wp_dequeue_style($handle) : wp_dequeue_script($handle);
         }
     }

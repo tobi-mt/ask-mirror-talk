@@ -108,9 +108,31 @@ function mirrortalk_google_property($sites) {
     return $best;
 }
 
-function mirrortalk_search_store_engine_rows($engine, $rows) {
-    $existing = array_values(array_filter((array) get_option('mirrortalk_search_performance', array()), function ($row) use ($engine) { return ($row['engine'] ?? '') !== $engine; }));
-    update_option('mirrortalk_search_performance', array_slice(array_merge($existing, $rows), -20000), false);
+function mirrortalk_search_store_engine_rows($engine, $rows, $clear = false) {
+    $cutoff = gmdate('Y-m-d', time() - 400 * DAY_IN_SECONDS);
+    $merged = array();
+    $stored = array_values(array_filter((array)get_option('mirrortalk_search_performance',array()), function($row) use($engine,$clear){ return !$clear || ($row['engine']??'') !== $engine; }));
+    foreach (array_merge($stored, (array) $rows) as $row) {
+        $row_engine = sanitize_key((string) ($row['engine'] ?? ''));
+        $date = sanitize_text_field((string) ($row['date'] ?? ''));
+        if (!$row_engine || !$date || $date < $cutoff) continue;
+        $query = sanitize_text_field((string) ($row['query'] ?? ''));
+        $page = esc_url_raw((string) ($row['page'] ?? ''));
+        // Bing's query-statistics endpoint has no landing-page dimension.
+        // Retain those verified rows for site-level evidence without inventing
+        // a page; Google rows must still carry their observed landing page.
+        if (!$query || ($row_engine === 'google' && !$page)) continue;
+        // New sync rows follow stored rows, so final verified engine data
+        // replaces only the matching day/query/page observation.
+        $key = hash('sha256', $row_engine . '|' . $date . '|' . strtolower($query) . '|' . untrailingslashit($page));
+        $merged[$key] = array(
+            'date'=>$date, 'engine'=>$row_engine, 'query'=>$query, 'page'=>$page,
+            'clicks'=>max(0,(int)($row['clicks']??0)), 'impressions'=>max(0,(int)($row['impressions']??0)),
+            'position'=>max(0,(float)($row['position']??0)),
+        );
+    }
+    uasort($merged, function($a,$b){ return strcmp($a['date'],$b['date']); });
+    update_option('mirrortalk_search_performance', array_slice(array_values($merged), -50000), false);
 }
 
 function mirrortalk_google_sync() {
@@ -119,15 +141,21 @@ function mirrortalk_google_sync() {
     $property = mirrortalk_google_property($sites['siteEntry'] ?? array());
     if (!$property) return new WP_Error('google_property_missing', __('The connected Google account does not have a verified Mirror Talk property.', 'astra-child'));
     $site_url = $property['siteUrl']; $encoded_site = rawurlencode($site_url);
-    $analytics = mirrortalk_google_api('POST', '/sites/' . $encoded_site . '/searchAnalytics/query', array(
-        'startDate' => gmdate('Y-m-d', strtotime('-31 days')), 'endDate' => gmdate('Y-m-d', strtotime('-3 days')),
-        'dimensions' => array('date', 'query', 'page'), 'rowLimit' => 25000, 'dataState' => 'final',
-    ));
-    if (is_wp_error($analytics)) return $analytics;
     $rows = array();
-    foreach ((array) ($analytics['rows'] ?? array()) as $row) {
-        $keys = (array) ($row['keys'] ?? array());
-        $rows[] = array('date' => sanitize_text_field($keys[0] ?? ''), 'engine' => 'google', 'query' => sanitize_text_field($keys[1] ?? ''), 'page' => esc_url_raw($keys[2] ?? ''), 'clicks' => max(0, (int) ($row['clicks'] ?? 0)), 'impressions' => max(0, (int) ($row['impressions'] ?? 0)), 'position' => max(0, (float) ($row['position'] ?? 0)));
+    // Pull two comparable 90-day evidence windows. Twenty-eight-day slices
+    // avoid silently truncating a long query/page result at Google's 25k cap.
+    $final_end=strtotime('-3 days');$history_start=strtotime('-182 days');
+    for($cursor=$history_start;$cursor<=$final_end;$cursor=strtotime('+1 day',$slice_end)){
+        $slice_end=min($final_end,strtotime('+27 days',$cursor));
+        $analytics=mirrortalk_google_api('POST','/sites/'.$encoded_site.'/searchAnalytics/query',array(
+            'startDate'=>gmdate('Y-m-d',$cursor),'endDate'=>gmdate('Y-m-d',$slice_end),
+            'dimensions'=>array('date','query','page'),'rowLimit'=>25000,'dataState'=>'final',
+        ));
+        if(is_wp_error($analytics))return $analytics;
+        foreach((array)($analytics['rows']??array())as$row){
+            $keys=(array)($row['keys']??array());
+            $rows[]=array('date'=>sanitize_text_field($keys[0]??''),'engine'=>'google','query'=>sanitize_text_field($keys[1]??''),'page'=>esc_url_raw($keys[2]??''),'clicks'=>max(0,(int)($row['clicks']??0)),'impressions'=>max(0,(int)($row['impressions']??0)),'position'=>max(0,(float)($row['position']??0)));
+        }
     }
     mirrortalk_search_store_engine_rows('google', $rows);
     $sitemaps = array(home_url('/mirror-talk-sitemap/'), home_url('/mirror-talk-news-sitemap/'), home_url('/mirror-talk-video-sitemap/'));
@@ -193,7 +221,22 @@ function mirrortalk_search_connectors_sync() {
     if (mirrortalk_connector_credentials('google')) { $result = mirrortalk_google_sync(); if (is_wp_error($result)) mirrortalk_connector_record_error('google', $result); }
     if (mirrortalk_connector_credentials('bing')) { $result = mirrortalk_bing_sync(); if (is_wp_error($result)) mirrortalk_connector_record_error('bing', $result); }
     update_option('mirrortalk_seo_last_connector_sync', time(), false);
+    mirrortalk_runtime_queue('mirrortalk_seo_evidence_refresh',array(),10);
+    mirrortalk_runtime_queue('mirrortalk_seo_governance_cycle',array(),20);
 }
+
+/** Keep verified search evidence current and backfill the expanded window once. */
+function mirrortalk_search_connectors_schedule() {
+    if(!wp_next_scheduled('mirrortalk_connector_sync_scheduled'))wp_schedule_event(time()+HOUR_IN_SECONDS,'twicedaily','mirrortalk_connector_sync_scheduled');
+    $version='1.1.0';
+    if(get_option('mirrortalk_connector_backfill_version')===$version)return;
+    update_option('mirrortalk_connector_backfill_version',$version,false);
+    if(mirrortalk_connector_credentials('google')||mirrortalk_connector_credentials('bing'))mirrortalk_runtime_queue('mirrortalk_connector_sync_manual',array(),30);
+}
+add_action('after_switch_theme','mirrortalk_search_connectors_schedule',70);
+add_action('admin_init','mirrortalk_search_connectors_schedule',70);
+add_action('mirrortalk_connector_sync_scheduled',function(){mirrortalk_runtime_queue('mirrortalk_connector_sync_manual');});
+add_action('switch_theme',function(){wp_clear_scheduled_hook('mirrortalk_connector_sync_scheduled');});
 
 add_action('admin_post_mirrortalk_connector_settings', function () {
     mirrortalk_connector_require_admin(); check_admin_referer('mirrortalk_connector_settings');
@@ -245,7 +288,7 @@ add_action('admin_post_mirrortalk_connector_disconnect', function () {
             $credentials = mirrortalk_connector_credentials('google'); $token = $credentials['token']['refresh_token'] ?? $credentials['token']['access_token'] ?? '';
             if ($token) wp_remote_post('https://oauth2.googleapis.com/revoke', array('timeout' => 3, 'blocking' => false, 'body' => array('token' => $token)));
         }
-        delete_option('mirrortalk_' . $engine . '_credentials'); delete_option('mirrortalk_' . $engine . '_status'); mirrortalk_search_store_engine_rows($engine, array());
+        delete_option('mirrortalk_' . $engine . '_credentials'); delete_option('mirrortalk_' . $engine . '_status'); mirrortalk_search_store_engine_rows($engine, array(), true);
     }
     wp_safe_redirect(mirrortalk_connector_notice_url($engine, 'disconnected')); exit;
 });

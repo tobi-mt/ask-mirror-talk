@@ -44,7 +44,10 @@ function mirrortalk_runtime_run($job, $callback, $lock_seconds = 900) {
 
 function mirrortalk_runtime_queue($hook, $args = array(), $delay = 5) {
     $args = array_values((array) $args);
-    if (!wp_next_scheduled($hook, $args)) wp_schedule_single_event(time() + max(1, absint($delay)), $hook, $args);
+    // A zero delay must be genuinely due before shutdown dispatches WP-Cron.
+    // Scheduling it one second into the future can make spawn_cron inspect an
+    // empty queue and leave critical bootstrap work waiting for new traffic.
+    if (!wp_next_scheduled($hook, $args)) wp_schedule_single_event(time() + max(0, absint($delay)), $hook, $args);
     // Never open a loopback HTTP connection from an admin/editor request.
     // WordPress or the host cron will dispatch the scheduled event later.
     return true;

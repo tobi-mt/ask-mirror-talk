@@ -25,7 +25,12 @@ def test_link_cleanup_handles_retired_routes_and_nested_external_hosts():
     assert "PREG_OFFSET_CAPTURE" in seo
     assert "mirrortalk_broken_cleanup_completed" in seo
     assert "mirrortalk_pipeline_request('link-repair')" in seo
-    assert "mirrortalk_clean_link_guardian_version', '1.3.0'" in seo
+    assert "mirrortalk_clean_link_guardian_version', '2.0.0'" in seo
+    assert "mirrortalk_seo_link_matches_crawl_url" in seo
+    assert "'_wp_old_slug'" in seo
+    assert "rawurldecode($value)" in seo
+    assert "resolved_at_source" in seo
+    assert "'resolved'=>$resolved" in seo
 
 
 def test_transcript_following_does_not_add_smooth_scroll_inp_work():

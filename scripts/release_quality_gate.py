@@ -47,7 +47,7 @@ class PublicPageAudit(HTMLParser):
 
 def local_checks():
     failures = []
-    required = ["header.php", "footer.php", "single.php", "page.php", "archive.php", "404.php", "listen.php", "listen-everywhere.js", "link-hub.php", "link-hub.css", "link-hub.js", "inc/link-hub.php", "inc/listen-everywhere.php", "inc/knowledge-quality.php", "inc/intelligence-pipeline.php", "inc/health-autopilot.php", "inc/editorial-composer.php", "inc/rss-editorial-ingestion.php", "inc/editorial-presentations.php", "inc/page-one-growth.php"]
+    required = ["header.php", "footer.php", "single.php", "page.php", "archive.php", "404.php", "listen.php", "listen-everywhere.js", "link-hub.php", "link-hub.css", "link-hub.js", "inc/link-hub.php", "inc/listen-everywhere.php", "inc/knowledge-quality.php", "inc/intelligence-pipeline.php", "inc/health-autopilot.php", "inc/editorial-composer.php", "inc/rss-editorial-ingestion.php", "inc/editorial-presentations.php", "inc/page-one-growth.php", "inc/seo-evidence.php"]
     for name in required:
         if not (THEME / name).exists():
             failures.append(f"missing {name}")
@@ -96,6 +96,11 @@ def local_checks():
         "page-one growth loaded": "inc/page-one-growth.php" in functions,
         "page-one opportunities prioritize positions 4-20": "$position >= 4 && $position <= 20" in (THEME / "inc" / "page-one-growth.php").read_text(),
         "page-one changes are reversible": "mirrortalk_page_one_restore" in (THEME / "inc" / "page-one-growth.php").read_text(),
+        "thin taxonomies are excluded safely": "mirrortalk_taxonomy_indexable" in (THEME / "inc" / "seo-evidence.php").read_text() and "noindex" in (THEME / "inc" / "seo-evidence.php").read_text(),
+        "ranking readiness uses evidence": all(marker in (THEME / "inc" / "seo-evidence.php").read_text() for marker in ("minimum_90_day_evidence", "nonbrand_growth", "top10_query_growth", "organic_listens", "field_core_web_vitals")),
+        "governance covers query ownership and portfolio review": all(marker in (THEME / "inc" / "seo-evidence.php").read_text() for marker in ("mirrortalk_query_ownership_map", "mirrortalk_content_portfolio_audit", "review_before_canonical_change")),
+        "operations alert on stale evidence and privacy": all(marker in (THEME / "inc" / "seo-evidence.php").read_text() for marker in ("search_data_stale", "indexnow_failed", "sitemap_count_shift", "private_key_in_public_graph")),
+        "duplicates remain review-led": "editorial_review_only" in (THEME / "inc" / "seo-evidence.php").read_text(),
         "cannibalization stays review-led": "editorial_review" in (THEME / "inc" / "page-one-growth.php").read_text(),
         "broken links require GET confirmation": "mirrortalk_seo_confirm_link" in (THEME / "inc" / "seo-platform.php").read_text(),
         "broken links are cleaned per source": "md5($post->ID . '|' . $url)" in (THEME / "inc" / "seo-platform.php").read_text(),

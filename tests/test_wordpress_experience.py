@@ -653,6 +653,9 @@ def test_search_connectors_use_real_authorization_refresh_and_verified_propertie
     assert "mirrortalk_connector_disconnect" in connectors
     assert "mirrortalk_search_store_engine_rows" in connectors
     assert "Content-Length'] = '0'" in connectors
+    assert "400 * DAY_IN_SECONDS" in connectors
+    assert "hash('sha256', $row_engine" in connectors
+    assert "array_slice(array_values($merged), -50000" in connectors
 
 
 def test_link_health_distinguishes_broken_from_blocked_or_transient_checks():
@@ -1306,6 +1309,64 @@ def test_health_autopilot_is_bounded_reversible_and_part_of_pipeline_health():
     assert "$health['remaining']>0?'Repairing'" in pipeline
 
 
+def test_intelligence_pipeline_checkpoints_stages_and_recovers_lost_cron_events():
+    pipeline = (THEME_DIR / "inc" / "intelligence-pipeline.php").read_text()
+    quality = (THEME_DIR / "inc" / "knowledge-quality.php").read_text()
+    autopilot = (THEME_DIR / "inc" / "health-autopilot.php").read_text()
+
+    assert "MIRRORTALK_PIPELINE_VERSION', '2.0.0'" in pipeline
+    assert "mirrortalk_seo_cleanup_broken_links()" in pipeline
+    assert "links_repaired" in pipeline
+    assert "mirrortalk_seo_evidence_refresh" in pipeline
+    assert "mirrortalk_pipeline_accept_stage('recommendations',$run_id,'repairs')" in pipeline
+    assert "mirrortalk_pipeline_accept_stage('knowledge',$run_id,'recommendations')" in pipeline
+    assert "($state['status']??'')==='healthy'" in pipeline
+    assert "mirrortalk_knowledge_graph_summary" in pipeline
+    assert "mirrortalk_knowledge_graph_summary" in quality
+    assert "Standalone continuation work must never rewrite" in autopilot
+    assert "function mirrortalk_pipeline_queue_stage" in pipeline
+    assert "mirrortalk_pipeline_queue_stage('quality',0,$run_id)" in pipeline
+    assert "mirrortalk_pipeline_queue_stage('repairs',0,$run_id)" in pipeline
+    assert "mirrortalk_pipeline_queue_stage('recommendations',0,$run_id)" in pipeline
+    assert "mirrortalk_pipeline_queue_stage('knowledge',0,$run_id)" in pipeline
+    assert "wp_unschedule_event($next,$hook,$args)" in pipeline
+    assert "wp_generate_uuid4()" in pipeline
+    assert "wp_clear_scheduled_hook('mirrortalk_intelligence_'" in pipeline
+    assert "$run_id!==($state['run_id']??'')" in pipeline
+    assert "mirrortalk_runtime_record('pipeline_watchdog','recovered'" in pipeline
+    assert "mirrortalk_runtime_request_dispatch()" in pipeline
+    assert "time()-20*MINUTE_IN_SECONDS)break" in pipeline
+    assert "if(!$next)mirrortalk_pipeline_queue_stage($stage,0,$run_id)" in pipeline
+    assert "elseif($next<=time())mirrortalk_runtime_request_dispatch()" in pipeline
+
+
+def test_readiness_uses_historical_search_data_and_evidence_based_quality_gates():
+    connectors = (THEME_DIR / "inc" / "search-connectors.php").read_text()
+    evidence = (THEME_DIR / "inc" / "seo-evidence.php").read_text()
+    quality = (THEME_DIR / "inc" / "knowledge-quality.php").read_text()
+    dashboard = (THEME_DIR / "inc" / "intelligence-dashboard.php").read_text()
+
+    assert "strtotime('-182 days')" in connectors
+    assert "strtotime('+27 days'" in connectors
+    assert "$row_engine === 'google' && !$page" in connectors
+    assert "mirrortalk_connector_sync_scheduled" in connectors
+    assert "mirrortalk_connector_backfill_version" in connectors
+    assert "mirrortalk_seo_evidence_refresh" in connectors
+    assert "$index['total']===($index['indexable']+$index['excluded'])" in evidence
+    assert "duplicate_title_overlaps" in evidence
+    assert "COUNT(*)>=5" in quality
+    assert "$has_dynamic_related" in quality
+    assert "mirrortalk_intelligence_dedupe_weekly_reports" in dashboard
+    assert "mirrortalk_weekly_report_format','2'" in dashboard
+
+
+def test_podcast_episode_archive_has_an_explicit_self_canonical():
+    seo = (THEME_DIR / "inc" / "intelligence-seo.php").read_text()
+
+    assert "$request_path==='/podcast-episodes'" in seo
+    assert "home_url('/podcast-episodes/')" in seo
+
+
 def test_listening_intelligence_records_meaningful_listens_and_uses_beacon_fallback():
     intelligence = (THEME_DIR / "intelligence.js").read_text()
     player = (THEME_DIR / "listen-connect.js").read_text()
@@ -1562,4 +1623,7 @@ def test_link_guardian_replaces_or_unlinks_only_confirmed_failures():
     assert "mirrortalk_seo_cleanup_broken_links_continue" in platform
     assert "mirrortalk_clean_link_guardian_version" in platform
     assert "mirrortalk_link_repair_log" in platform
+    assert "mirrortalk_seo_link_matches_crawl_url" in platform
+    assert "mirrortalk_seo_source_post_id" in platform
+    assert "mirrortalk_broken_cleanup_last" in platform
     assert "mirrortalk_seo_cleanup_broken_links" in growth

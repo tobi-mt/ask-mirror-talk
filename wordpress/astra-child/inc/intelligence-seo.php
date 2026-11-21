@@ -33,7 +33,17 @@ add_filter('wp_sitemaps_enabled', function ($enabled) {
 
 function mirrortalk_robots_directives($robots) {
     if (!mirrortalk_seo_authoritative()) return $robots;
+    if (is_404() || is_search()) {
+        unset($robots['index']);
+        $robots['noindex'] = true;
+        $robots['follow'] = true;
+    }
     if (is_singular() && get_post_meta(get_queried_object_id(), '_mirrortalk_noindex', true)) {
+        unset($robots['index']);
+        $robots['noindex'] = true;
+        $robots['follow'] = true;
+    }
+    if ((is_category() || is_tag()) && function_exists('mirrortalk_taxonomy_indexable') && !mirrortalk_taxonomy_indexable(get_queried_object())) {
         unset($robots['index']);
         $robots['noindex'] = true;
         $robots['follow'] = true;
@@ -72,6 +82,9 @@ function mirrortalk_render_analytics_consent() {
 add_action('wp_footer', 'mirrortalk_render_analytics_consent', 90);
 
 function mirrortalk_seo_description($post_id = 0) {
+    $request_path = untrailingslashit((string) wp_parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
+    if (is_page('insights') || $request_path === '/insights') return __('Explore curated Mirror Talk questions and reflections while keeping your personal saved insights private on your own device.', 'astra-child');
+    if (is_page('podcast-episodes') || $request_path === '/podcast-episodes') return __('Explore Mirror Talk podcast episodes and soulful conversations about purpose, healing, resilience, relationships, faith and leadership.', 'astra-child');
     if (get_query_var('mirror_links')) return __('Listen to the latest Mirror Talk episode, choose a verified podcast platform, explore soulful conversations, reflect with Ask Mirror Talk and join the community.', 'astra-child');
     if (get_query_var('mirror_listen')) return __('Listen to Mirror Talk: Soulful Conversations on the website, Spotify, Apple Podcasts, YouTube and other verified podcast destinations.', 'astra-child');
     if (get_query_var('mirror_blog')) return __('Ideas, podcast conversations and grounded reflections for navigating purpose, relationships, healing, faith and meaningful growth.', 'astra-child');
@@ -87,7 +100,14 @@ function mirrortalk_seo_description($post_id = 0) {
         if (!$excerpt) $excerpt = wp_trim_words(wp_strip_all_tags(get_post_field('post_content', $post_id)), 28, '');
         return $excerpt;
     }
-    if (is_category() || is_tag()) return wp_strip_all_tags(term_description());
+    if (is_category() || is_tag()) {
+        $term = get_queried_object();
+        $description = wp_strip_all_tags(term_description());
+        if ($description) return $description;
+        return $term && !empty($term->name)
+            ? sprintf(__('Explore Mirror Talk conversations and grounded reflections related to %s.', 'astra-child'), $term->name)
+            : '';
+    }
     return get_bloginfo('description') ?: __('Soulful conversations about purpose, healing, faith, relationships, resilience and meaningful growth.', 'astra-child');
 }
 
@@ -127,6 +147,8 @@ function mirrortalk_authoritative_document_title($title) {
 add_filter('pre_get_document_title', 'mirrortalk_authoritative_document_title', PHP_INT_MAX);
 
 function mirrortalk_canonical_url() {
+    $request_path='/' . trim((string)wp_parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH),'/');
+    if($request_path==='/podcast-episodes')return get_query_var('paged')>1?get_pagenum_link((int)get_query_var('paged')):home_url('/podcast-episodes/');
     if (get_query_var('mirror_links')) return home_url('/listen-connect/');
     if (get_query_var('mirror_listen')) return home_url('/listen/');
     $topic = get_query_var('mirror_topic');
@@ -319,7 +341,10 @@ function mirrortalk_render_sitemap() {
         $urls[] = array('loc' => get_permalink($post), 'modified' => get_post_modified_time('c', true, $post), 'image' => $image['url']);
     }
     $terms = get_terms(array('taxonomy' => array('category', 'post_tag'), 'hide_empty' => true));
-    if (!is_wp_error($terms)) foreach ($terms as $term) $urls[] = array('loc' => get_term_link($term), 'modified' => gmdate('c'));
+    if (!is_wp_error($terms)) foreach ($terms as $term) {
+        if (function_exists('mirrortalk_taxonomy_indexable') && !mirrortalk_taxonomy_indexable($term)) continue;
+        $urls[] = array('loc' => get_term_link($term), 'modified' => gmdate('c'));
+    }
     foreach (array_keys(mirrortalk_topic_map()) as $slug) $urls[] = array('loc' => home_url('/explore/' . $slug . '/'), 'modified' => gmdate('c'));
     echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\">\n";
     foreach ($urls as $url) {

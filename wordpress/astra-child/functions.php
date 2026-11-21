@@ -88,7 +88,7 @@ add_action('admin_init', 'mirrortalk_purge_release_caches', 1);
 
 /** Queue bounded production-health work once after this stabilization release. */
 function mirrortalk_health_closure_upgrade() {
-    $version = '8.46.7';
+    $version = '8.49.0';
     if (get_option('mirrortalk_health_closure_version') === $version) return;
     update_option('mirrortalk_health_closure_version', $version, false);
     if (function_exists('mirrortalk_runtime_queue')) {
@@ -161,6 +161,7 @@ require_once get_stylesheet_directory() . '/inc/seo-learning.php';
 require_once get_stylesheet_directory() . '/inc/knowledge-quality.php';
 require_once get_stylesheet_directory() . '/inc/health-autopilot.php';
 require_once get_stylesheet_directory() . '/inc/page-one-growth.php';
+require_once get_stylesheet_directory() . '/inc/seo-evidence.php';
 require_once get_stylesheet_directory() . '/inc/intelligence-pipeline.php';
 require_once get_stylesheet_directory() . '/inc/editorial-composer.php';
 require_once get_stylesheet_directory() . '/inc/editorial-composer-v2.php';

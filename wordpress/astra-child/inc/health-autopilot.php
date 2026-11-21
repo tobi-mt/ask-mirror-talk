@@ -85,21 +85,16 @@ function mirrortalk_health_autopilot_batch($limit = 2) {
     $remaining = mirrortalk_health_autopilot_remaining();
     update_option('mirrortalk_health_autopilot_last', array('time'=>time(),'checked'=>$checked,'repaired'=>$repaired,'remaining'=>$remaining), false);
     if ($remaining > 0) mirrortalk_runtime_queue('mirrortalk_health_autopilot_continue', array(), 90);
-    mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 20);
+    // The Intelligence repair stage reconciles content and link work in one
+    // checkpoint. Standalone autopilot continuations still queue link cleanup.
+    if (!doing_action('mirrortalk_intelligence_repairs_stage')) mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 20);
     return array('checked'=>$checked,'remaining'=>$remaining,'counts'=>array('repaired'=>$repaired));
 }
 
 add_action('mirrortalk_health_autopilot_continue', function () {
     $result = mirrortalk_runtime_run('health_autopilot_continue', 'mirrortalk_health_autopilot_batch', 10 * MINUTE_IN_SECONDS);
-    if (function_exists('mirrortalk_pipeline_set_stage') && !is_wp_error($result)) {
-        $remaining = (int) ($result['remaining'] ?? 0);
-        $detail = wp_json_encode(array_intersect_key((array) $result, array_flip(array('checked','remaining','counts'))));
-        mirrortalk_pipeline_set_stage('repairs', $remaining > 0 ? 'running' : 'complete', $detail);
-        if ($remaining === 0) {
-            if (function_exists('mirrortalk_quality_scan')) mirrortalk_quality_scan(true);
-            mirrortalk_runtime_queue('mirrortalk_intelligence_recommendations_stage', array(), 5);
-        }
-    }
+    // Standalone continuation work must never rewrite a completed Intelligence
+    // run. The checkpointed Repairs stage owns pipeline state and reconciliation.
     return $result;
 });
 
@@ -107,8 +102,9 @@ function mirrortalk_health_autopilot_bootstrap() {
     $release = function_exists('mirrortalk_release_version') ? mirrortalk_release_version() : MIRRORTALK_HEALTH_AUTOPILOT_VERSION;
     if (get_option('mirrortalk_health_autopilot_release') === $release) return;
     update_option('mirrortalk_health_autopilot_release', $release, false);
-    mirrortalk_runtime_queue('mirrortalk_health_autopilot_continue', array(), 45);
-    mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 75);
+    mirrortalk_runtime_queue('mirrortalk_health_autopilot_continue', array(), 0);
+    mirrortalk_runtime_queue('mirrortalk_seo_cleanup_broken_links', array(), 0);
+    mirrortalk_runtime_request_dispatch();
 }
 add_action('admin_init', 'mirrortalk_health_autopilot_bootstrap', 80);
 

@@ -340,6 +340,7 @@ function mirrortalk_intelligence_admin_page() {
       <?php if (function_exists('mirrortalk_pipeline_health_panel')) mirrortalk_pipeline_health_panel(); ?>
       <?php if (function_exists('mirrortalk_command_centre_panels')) mirrortalk_command_centre_panels($days); ?>
       <?php if (function_exists('mirrortalk_page_one_panel')) mirrortalk_page_one_panel(); ?>
+      <?php if (function_exists('mirrortalk_seo_evidence_panel')) mirrortalk_seo_evidence_panel(); ?>
       <section id="audience" class="mti-panel"><header><div><p class="mti-kicker">ACQUISITION &amp; AUDIENCE</p><h2><?php esc_html_e('How people arrive', 'astra-child'); ?></h2></div></header><div class="mti-grid mti-grid--3"><div><h3>Referrers</h3><?php mirrortalk_intelligence_table_view($data['referrers'], array('label' => 'Source', 'total' => 'Visits')); ?></div><div><h3>Campaigns</h3><?php mirrortalk_intelligence_table_view($data['campaigns'], array('label' => 'Source / medium / campaign', 'total' => 'Visits')); ?></div><div><h3>Conversions</h3><?php mirrortalk_intelligence_table_view($data['conversions'], array('label' => 'Action', 'total' => 'Total')); ?></div><div><h3>Devices</h3><?php mirrortalk_intelligence_bar_chart($data['devices'], 'Device distribution'); ?></div><div><h3>New and returning</h3><?php mirrortalk_intelligence_bar_chart($data['audience_type'], 'New and returning page views'); ?></div><div><h3>Geography</h3><?php mirrortalk_intelligence_table_view($data['geography'], array('label' => 'Country', 'total' => 'Views')); ?><p class="description">Country appears only when the hosting/CDN request supplies a country code; Mirror Talk does not perform IP geolocation.</p></div></div></section>
       <section id="podcast" class="mti-panel"><header><div><p class="mti-kicker">PODCAST</p><h2><?php esc_html_e('Listening performance', 'astra-child'); ?></h2></div></header><?php mirrortalk_intelligence_table_view($data['episodes'], array('label' => 'Episode', 'total' => 'Plays', 'secondary' => 'Completions', 'rate' => 'Completion rate')); ?></section>
       <section id="search" class="mti-panel"><header><div><p class="mti-kicker">SEARCH &amp; SEO</p><h2><?php esc_html_e('Organic discovery', 'astra-child'); ?></h2></div></header><div class="mti-cards mti-cards--compact"><article><small>Search clicks</small><strong><?php echo esc_html(number_format_i18n($data['search']['clicks'])); ?></strong><span><?php echo esc_html(mirrortalk_intelligence_change($data['search']['clicks'], $data['search_previous']['clicks'])); ?> vs previous</span></article><article><small>Impressions</small><strong><?php echo esc_html(number_format_i18n($data['search']['impressions'])); ?></strong><span><?php echo esc_html(mirrortalk_intelligence_change($data['search']['impressions'], $data['search_previous']['impressions'])); ?> vs previous</span></article><article><small>Average position</small><strong><?php echo esc_html($data['search']['position'] ?: '—'); ?></strong><span>Google + Bing rows</span></article><article><small>Broken links</small><strong><?php echo esc_html($data['seo']['broken_links']); ?></strong><span>latest crawler result</span></article><article><small>Redirects</small><strong><?php echo esc_html($data['seo']['redirects']); ?></strong><span>managed rules</span></article></div><?php mirrortalk_intelligence_table_view($data['search']['queries'], array('query' => 'Query', 'clicks' => 'Clicks', 'impressions' => 'Impressions')); ?></section>
@@ -369,11 +370,26 @@ add_action('admin_post_mirrortalk_intelligence_export', 'mirrortalk_intelligence
 
 function mirrortalk_intelligence_weekly_snapshot() {
     $data = mirrortalk_intelligence_snapshot(7);
-    $report = array('time' => time(), 'page_views' => $data['totals']['page_views'], 'visitors' => $data['totals']['visitors'], 'plays' => $data['totals']['plays'], 'completions' => $data['totals']['completions'], 'conversions' => $data['totals']['conversions'], 'issues' => $data['seo']['broken_links'], 'summary' => sprintf(__('This week: %1$d page views from %2$d consented visitors, %3$d podcast plays, %4$d completions and %5$d measured conversions.', 'astra-child'), $data['totals']['page_views'], $data['totals']['visitors'], $data['totals']['plays'], $data['totals']['completions'], $data['totals']['conversions']));
-    $reports = (array) get_option('mirrortalk_intelligence_weekly_reports', array()); $reports[] = $report;
+    $period_key=gmdate('o-\WW');
+    $report = array('time' => time(), 'period_key'=>$period_key, 'page_views' => $data['totals']['page_views'], 'visitors' => $data['totals']['visitors'], 'plays' => $data['totals']['plays'], 'completions' => $data['totals']['completions'], 'conversions' => $data['totals']['conversions'], 'issues' => $data['seo']['broken_links'], 'summary' => sprintf(__('This week: %1$d page views from %2$d consented visitors, %3$d podcast plays, %4$d completions and %5$d measured conversions.', 'astra-child'), $data['totals']['page_views'], $data['totals']['visitors'], $data['totals']['plays'], $data['totals']['completions'], $data['totals']['conversions']));
+    $reports = (array) get_option('mirrortalk_intelligence_weekly_reports', array());$deduped=array();
+    foreach($reports as$row){$key=(string)($row['period_key']??gmdate('o-\WW',(int)($row['time']??0)));$deduped[$key]=$row;}
+    $deduped[$period_key]=$report;$reports=array_values($deduped);
     update_option('mirrortalk_intelligence_weekly_reports', array_slice($reports, -52), false);
     return $report;
 }
+
+/** Collapse historic duplicate snapshots without discarding the latest week. */
+function mirrortalk_intelligence_dedupe_weekly_reports() {
+    if(get_option('mirrortalk_weekly_report_format')==='2')return;
+    $deduped=array();foreach((array)get_option('mirrortalk_intelligence_weekly_reports',array())as$row){
+        $key=(string)($row['period_key']??gmdate('o-\WW',(int)($row['time']??0)));$row['period_key']=$key;
+        if(!isset($deduped[$key])||(int)($row['time']??0)>=(int)($deduped[$key]['time']??0))$deduped[$key]=$row;
+    }
+    update_option('mirrortalk_intelligence_weekly_reports',array_slice(array_values($deduped),-52),false);
+    update_option('mirrortalk_weekly_report_format','2',false);
+}
+add_action('admin_init','mirrortalk_intelligence_dedupe_weekly_reports',65);
 add_action('mirrortalk_weekly_seo_report', function(){mirrortalk_runtime_queue('mirrortalk_intelligence_report_manual');}, 5);
 
 add_action('admin_post_mirrortalk_intelligence_report_now', function () {

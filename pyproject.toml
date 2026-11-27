@@ -1,6 +1,6 @@
 [project]
 name = "ask-mirror-talk"
-version = "6.1.0"
+version = "6.2.0"
 description = "Mirror Talk - Ask Mirror Talk service"
 requires-python = ">=3.10"
 readme = "README.md"
@@ -27,7 +27,7 @@ dependencies = [
   "faster-whisper>=1.0.0",
   "sentence-transformers>=2.6.0",
   "transformers>=4.40.0",
-  "openai>=1.0.0",
+  "openai>=2.8.0,<3",
   "redis>=5.0.0"
 ]
 

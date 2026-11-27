@@ -10,7 +10,7 @@ from app.qa.smart_citations import (
     retrieve_chunks_two_tier,
     select_citation_segments,
 )
-from app.qa.answer import compose_answer, sanitize_shareable_headline
+from app.qa.answer import compose_answer, sanitize_shareable_headline, _generate_degraded_answer
 from app.qa.cache import get_answer_cache, normalize_question, _is_incomplete_answer
 from app.storage.repository import log_qa
 
@@ -19,6 +19,7 @@ from app.qa.quality import validate_answer_quality, should_retry_generation
 from app.qa.resilience import CircuitBreakerOpenError, is_transient_error
 from app.qa.preprocessing import preprocess_query, optimize_for_retrieval, build_low_match_rewrite
 from app.qa.citation_validation import ensure_citation_quality
+from app.qa.grounding import enforce_answer_grounding
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -622,26 +623,8 @@ def answer_question(
             response["citations"] = validated_citations
         else:
             logger.warning("Citation validation flagged quality issues")
-            # Keep original citations but log the issue
+            response["citations"] = validated_citations
             response["citations_validated"] = False
-
-    # Follow-up and headline generation are useful but not part of the core answer itself.
-    # Run them in parallel with citation refinement and logging so the non-stream
-    # endpoint does not pay the full extra OpenAI roundtrip serially.
-    from app.qa.answer import generate_follow_up_questions, generate_shareable_headline
-    metadata_executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
-    follow_up_future = metadata_executor.submit(
-        generate_follow_up_questions,
-        question,
-        response["answer"],
-        citation_payloads if citation_payloads is not None else chunk_payloads,
-    )
-    headline_future = metadata_executor.submit(
-        generate_shareable_headline,
-        question,
-        response["answer"],
-        citation_payloads if citation_payloads is not None else chunk_payloads,
-    )
 
     citation_ms = 0
     if use_smart_citations and citation_payloads:
@@ -658,6 +641,33 @@ def answer_question(
         else:
             response["citations"] = []
         citation_ms = int((time.perf_counter() - citation_started_at) * 1000)
+
+    # Final trust boundary: citation selection happens after generation, so
+    # validate the final pair together and remove unsupported person claims.
+    grounded = enforce_answer_grounding(response["answer"], response.get("citations", []))
+    response["answer"] = grounded.answer or _generate_degraded_answer(question)
+    response["citations"] = grounded.citations
+    if grounded.unsupported_names:
+        response["grounding_filtered_names"] = list(grounded.unsupported_names)
+    if not grounded.citations:
+        response["answer_status"] = "needs_refinement"
+        response["fallback_reason"] = "no_supported_citations"
+
+    # Generate secondary metadata only from the grounded user-visible answer.
+    from app.qa.answer import generate_follow_up_questions, generate_shareable_headline
+    metadata_executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
+    follow_up_future = metadata_executor.submit(
+        generate_follow_up_questions,
+        question,
+        response["answer"],
+        citation_payloads if citation_payloads is not None else chunk_payloads,
+    )
+    headline_future = metadata_executor.submit(
+        generate_shareable_headline,
+        question,
+        response["answer"],
+        citation_payloads if citation_payloads is not None else chunk_payloads,
+    )
 
     # ── Phase 3: Log with a fresh DB session ──
     latency_ms = int((time.time() - start_time) * 1000)
@@ -961,20 +971,17 @@ def answer_question_stream(
         try:
             for text_chunk in generate_intelligent_answer_stream(question, ranked[:6], context=context or []):
                 full_answer += text_chunk
-                yield f"data: {json.dumps({'type': 'chunk', 'text': text_chunk})}\n\n"
         except Exception as e:
             logger.error("Streaming answer generation failed: %s", e, exc_info=True)
             full_answer = _generate_degraded_answer(question)
             answer_source = "basic_fallback"
             answer_status = "generation_failed"
             fallback_reason = type(e).__name__
-            yield f"data: {json.dumps({'type': 'chunk', 'text': full_answer})}\n\n"
     else:
         full_answer = _generate_degraded_answer(question)
         answer_source = "basic_fallback"
         answer_status = "generation_failed"
         fallback_reason = "provider_disabled"
-        yield f"data: {json.dumps({'type': 'chunk', 'text': full_answer})}\n\n"
     answer_ms = int((time.perf_counter() - stream_answer_started_at) * 1000)
 
     # ── Send citations immediately — no extra latency ──
@@ -991,6 +998,17 @@ def answer_question_stream(
         if citation_payloads else []
     )
     citations = _build_citations(refined_citation_chunks) if refined_citation_chunks else []
+    grounded = enforce_answer_grounding(full_answer, citations)
+    full_answer = grounded.answer or _generate_degraded_answer(question)
+    citations = grounded.citations
+    if grounded.unsupported_names:
+        logger.warning(
+            "Removed unsupported named attributions from stream answer: %s",
+            ", ".join(grounded.unsupported_names),
+        )
+    if not citations:
+        answer_status = "needs_refinement"
+        fallback_reason = "no_supported_citations"
     citation_ms = int((time.perf_counter() - citation_started_at) * 1000)
 
     # ── Start follow-up and headline generation in background threads ──
@@ -1006,6 +1024,9 @@ def answer_question_stream(
         generate_shareable_headline, question, full_answer, _follow_up_ctx
     )
 
+    # Buffering until this point prevents unsupported model text from reaching
+    # the client before deterministic citation checks can retract it.
+    yield f"data: {json.dumps({'type': 'chunk', 'text': full_answer})}\n\n"
     yield f"data: {json.dumps({'type': 'citations', 'citations': citations})}\n\n"
 
     # ── Phase 3: Log result with a fresh DB session ──

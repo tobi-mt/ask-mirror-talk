@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from functools import lru_cache
 from importlib import import_module
+from types import SimpleNamespace
 from typing import Any
 
 from app.core.config import settings
@@ -33,7 +34,38 @@ def _load_secondary_model():
 def is_reasoning_chat_model(model: str | None) -> bool:
     """Return True for newer reasoning-style chat models with stricter params."""
     name = (model or "").lower()
-    return name.startswith(("gpt-5", "o1", "o3", "o4"))
+    return name.startswith(("gpt-6", "gpt-5", "o1", "o3", "o4"))
+
+
+def is_gpt62_model(model: str | None) -> bool:
+    return (model or "").lower().startswith("gpt-6.2-")
+
+
+def _response_input(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Keep the stable developer prompt first for GPT-6.2 prompt caching."""
+    converted = []
+    for message in messages:
+        role = message.get("role", "user")
+        if role == "system":
+            role = "developer"
+        converted.append({"role": role, "content": message.get("content", "")})
+    return converted
+
+
+def _chat_response_from_text(text: str) -> Any:
+    message = SimpleNamespace(content=text, refusal=None)
+    return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+
+def _chat_stream_from_responses(events: Any):
+    """Adapt Responses streaming text events to the existing chat iterator."""
+    for event in events:
+        if getattr(event, "type", "") == "response.output_text.delta":
+            delta = getattr(event, "delta", "")
+            if delta:
+                yield SimpleNamespace(
+                    choices=[SimpleNamespace(delta=SimpleNamespace(content=delta))]
+                )
 
 
 def uses_max_completion_tokens(model: str | None) -> bool:
@@ -43,7 +75,7 @@ def uses_max_completion_tokens(model: str | None) -> bool:
     """
     name = (model or "").lower()
     # Reasoning models (GPT-5, o1, o3, o4)
-    if name.startswith(("gpt-5", "o1", "o3", "o4")):
+    if name.startswith(("gpt-6", "gpt-5", "o1", "o3", "o4")):
         return True
     # Newer GPT-4 models that require max_completion_tokens
     if name.startswith(("gpt-4o", "gpt-4.1", "gpt-4-2024", "gpt-4-turbo-2024")):
@@ -68,6 +100,28 @@ def create_chat_completion(
     Newer models (GPT-5/o-series, GPT-4o, GPT-4.1+) use ``max_completion_tokens``
     and may reject older sampling controls. Older models keep legacy parameters.
     """
+    if is_gpt62_model(model):
+        response_payload: dict[str, Any] = {
+            "model": model,
+            "input": _response_input(messages),
+            "reasoning": {"effort": settings.openai_reasoning_effort},
+            "store": False,
+        }
+        if max_tokens is not None:
+            # Reasoning tokens count toward the output allowance. Small legacy
+            # limits (for example 80-token headlines) can otherwise leave no
+            # room for visible text on GPT-6.2.
+            response_payload["max_output_tokens"] = max(max_tokens, 256)
+        if stream:
+            response_payload["stream"] = True
+
+        # GPT-6.2 does not support temperature, top_p or legacy penalty
+        # controls. The Responses API is the preferred production endpoint.
+        response = client.responses.create(**response_payload)
+        if stream:
+            return _chat_stream_from_responses(response)
+        return _chat_response_from_text((getattr(response, "output_text", "") or "").strip())
+
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages,

@@ -353,11 +353,10 @@ def ensure_citation_quality(
     
     if not quality_ok:
         logger.warning(
-            f"Insufficient quality citations: {len(filtered)}/{min_count} needed. "
-            f"Keeping original {len(citations)} citations."
+            f"Insufficient quality citations: {len(filtered)}/{min_count} needed; "
+            "rejecting citations that did not pass validation."
         )
-        # Fall back to original citations if filtering was too aggressive
-        return citations, False
+        return filtered, False
     
     # Rank by relevance
     ranked = rank_citations_by_relevance(filtered, [s for s in scores if s.supports_answer])

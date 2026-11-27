@@ -88,19 +88,52 @@ class Settings(BaseSettings):
 
     # Answer Generation
     answer_generation_provider: str = "openai"  # openai | basic
-    answer_generation_model: str = "gpt-4o-mini"  # Stable, reliable, and cost-efficient default
-    answer_followup_model: str = "gpt-4o-mini"  # Use the same stable/cost-efficient model
-    notification_generation_model: str = "gpt-4o-mini"  # QOTD/motivation copy generation
+    answer_generation_model: str = "gpt-6.2-sol"
+    answer_followup_model: str = "gpt-6.2-sol"
+    notification_generation_model: str = "gpt-6.2-sol"
+    openai_reasoning_effort: str = "low"
     answer_max_tokens: int = 800  # Maximum tokens for generated answers
     answer_temperature: float = 0.7  # 0.0 = deterministic, 1.0 = creative
     low_match_retrieval_confidence_threshold: float = 0.42  # Trigger second-pass retrieval rewrite below this confidence
     low_match_best_similarity_threshold: float = 0.36  # Trigger second-pass retrieval when top chunk similarity is weak
     cache_similarity_threshold: float = 0.89  # Minimum cosine similarity for cache hits (lowered from 0.92 to improve hit rate)
     cache_ttl_seconds: int = 604800  # Cache TTL (default: 7 days) to improve repeat-question hit rate
-    cache_namespace: str = "citations-v3"  # bump to invalidate stale persisted answers safely
+    cache_namespace: str = "citations-v4-grounded"  # invalidate pre-grounding cached answers
     weak_match_prewarm_enabled: bool = True
     weak_match_prewarm_daily_limit: int = 12
     weak_match_prewarm_lookback_days: int = 30
+
+    @field_validator(
+        "answer_generation_model",
+        "answer_followup_model",
+        "notification_generation_model",
+        mode="before",
+    )
+    @classmethod
+    def migrate_retired_generation_models(cls, value: str) -> str:
+        """Prevent stale deployment variables from selecting retired models."""
+        import logging
+
+        name = str(value or "").strip().lower()
+        replacement = None
+        if name in {"gpt-5-pro", "o3-pro"}:
+            replacement = "gpt-6.2-astra"
+        elif name.startswith("gpt-4o") or name.startswith("gpt-5") or name == "o3":
+            replacement = "gpt-6.2-sol"
+        if replacement:
+            logging.getLogger(__name__).warning(
+                "Configured retired model %s was migrated to %s", value, replacement
+            )
+            return replacement
+        return str(value)
+
+    @field_validator("openai_reasoning_effort")
+    @classmethod
+    def validate_reasoning_effort(cls, value: str) -> str:
+        effort = str(value or "low").lower()
+        if effort not in {"low", "medium", "high", "xhigh", "max"}:
+            raise ValueError("OPENAI_REASONING_EFFORT must be low, medium, high, xhigh, or max")
+        return effort
 
     # Persistent cache (optional Redis backend — survives restarts/deploys)
     redis_url: str | None = None  # e.g. redis://default:password@host:6379

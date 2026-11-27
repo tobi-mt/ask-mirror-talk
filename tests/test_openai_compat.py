@@ -21,6 +21,49 @@ class _Client:
         self.chat = _Chat()
 
 
+class _Responses:
+    def __init__(self):
+        self.payload = None
+
+    def create(self, **kwargs):
+        self.payload = kwargs
+        return type("Response", (), {"output_text": "grounded response"})()
+
+
+class _ResponsesClient(_Client):
+    def __init__(self):
+        super().__init__()
+        self.responses = _Responses()
+
+
+def test_gpt62_uses_responses_api_and_supported_parameters_only():
+    client = _ResponsesClient()
+
+    response = create_chat_completion(
+        client,
+        model="gpt-6.2-sol",
+        messages=[
+            {"role": "system", "content": "Stay grounded."},
+            {"role": "user", "content": "Help me reflect."},
+        ],
+        max_tokens=321,
+        temperature=0.7,
+        presence_penalty=0.4,
+        frequency_penalty=0.3,
+    )
+
+    payload = client.responses.payload
+    assert payload["model"] == "gpt-6.2-sol"
+    assert payload["max_output_tokens"] == 321
+    assert payload["reasoning"] == {"effort": "low"}
+    assert payload["store"] is False
+    assert payload["input"][0]["role"] == "developer"
+    assert "temperature" not in payload
+    assert "presence_penalty" not in payload
+    assert "frequency_penalty" not in payload
+    assert response.choices[0].message.content == "grounded response"
+
+
 class _LegacyCompletions:
     def __init__(self):
         self.payloads = []
@@ -142,11 +185,11 @@ def test_legacy_models_use_max_tokens_directly():
 
 def test_answer_model_candidates_alias_invalid_recommendations_and_keep_stable_fallbacks():
     # These models don't have aliases, so they're returned as-is with fallbacks
-    assert _answer_model_candidates("gpt-5.5") == ["gpt-5.5", "gpt-4o-mini", "gpt-4o", "gpt-4-turbo", "gpt-4"]
-    assert _answer_model_candidates("gpt-5.4-mini") == ["gpt-5.4-mini", "gpt-4o-mini", "gpt-4o", "gpt-4-turbo", "gpt-4"]
+    assert _answer_model_candidates("gpt-5.5") == ["gpt-5.5", "gpt-6.2-sol", "gpt-6.2-astra"]
+    assert _answer_model_candidates("gpt-5.4-mini") == ["gpt-5.4-mini", "gpt-6.2-sol", "gpt-6.2-astra"]
     # Test aliasing works for known models
-    assert _answer_model_candidates("gpt-4.1") == ["gpt-4-turbo", "gpt-4o-mini", "gpt-4o", "gpt-4"]
-    assert _answer_model_candidates("gpt-4.1-mini") == ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo", "gpt-4"]
+    assert _answer_model_candidates("gpt-4o") == ["gpt-6.2-sol", "gpt-6.2-astra"]
+    assert _answer_model_candidates("gpt-5-pro") == ["gpt-6.2-astra", "gpt-6.2-sol"]
 
 
 class _BadRequestError(Exception):

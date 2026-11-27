@@ -34,7 +34,7 @@ RUN pip install --no-cache-dir \
     alembic==1.13.0 \
     httpx==0.27.0 \
     python-dotenv==1.0.1 \
-    openai==1.12.0 \
+    'openai>=2.8.0,<3' \
     redis>=5.0.0 \
     pywebpush>=2.0.0 \
     py-vapid>=1.9.0 \

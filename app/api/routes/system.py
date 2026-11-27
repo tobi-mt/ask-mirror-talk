@@ -38,10 +38,11 @@ def status(db: Session = Depends(get_db)):
             "model": settings.answer_generation_model,
             "followup_model": settings.answer_followup_model,
             "notification_generation_model": settings.notification_generation_model,
+            "generation_api": "responses",
+            "reasoning_effort": settings.openai_reasoning_effort,
             "embedding_provider": settings.embedding_provider,
             "embedding_model": settings.embedding_model,
             "max_tokens": settings.answer_max_tokens,
-            "temperature": settings.answer_temperature,
             "cache_similarity_threshold": settings.cache_similarity_threshold,
             "cache_ttl_seconds": settings.cache_ttl_seconds,
             "latest_ingest_run": {

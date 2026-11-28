@@ -90,6 +90,7 @@ function mirrortalk_get_feed_episodes($limit = 8, $force_refresh = false) {
             continue;
         }
         $episodes[] = array(
+            'id' => sanitize_text_field((string) $item->get_id()),
             'title' => wp_strip_all_tags($item->get_title()),
             'audio' => esc_url_raw($enclosure->get_link()),
             'permalink' => esc_url_raw($item->get_permalink()),
@@ -146,7 +147,7 @@ function mirrortalk_render_listen_companion() {
                 <div><small data-mt-player-chapter><?php esc_html_e('Now selected', 'astra-child'); ?></small><strong data-mt-player-title><?php echo esc_html($latest['title']); ?></strong></div>
             </div>
             <p class="mt-listen__hook" data-mt-player-hook<?php echo $latest_hook === '' ? ' hidden' : ''; ?>><?php echo esc_html($latest_hook); ?></p>
-            <audio data-mt-audio controls preload="metadata" src="<?php echo esc_url($latest['audio']); ?>"></audio>
+            <audio data-mt-audio controls preload="metadata" src="<?php echo esc_url($latest['audio']); ?>" data-episode-id="<?php echo esc_attr(mirrortalk_episode_reference($latest)); ?>" data-episode-title="<?php echo esc_attr($latest['title']); ?>"></audio>
             <div class="mt-listen__moment-actions" aria-label="<?php esc_attr_e('Living Mirror actions', 'astra-child'); ?>">
                 <button type="button" data-mt-save-moment><?php esc_html_e('Save this moment', 'astra-child'); ?></button>
                 <button type="button" data-mt-reflect-moment><?php esc_html_e('Reflect on this moment', 'astra-child'); ?></button>
@@ -163,7 +164,7 @@ function mirrortalk_render_listen_companion() {
                 <?php foreach ($episodes as $index => $episode) : ?>
                     <?php $episode_duration = mirrortalk_format_episode_duration(isset($episode['duration']) ? $episode['duration'] : ''); ?>
                     <?php $episode_hook = mirrortalk_normalize_episode_hook(isset($episode['hook']) ? $episode['hook'] : ''); ?>
-                    <button type="button" class="mt-listen__episode<?php echo $index === 0 ? ' is-current' : ''; ?>" data-mt-episode data-audio="<?php echo esc_url($episode['audio']); ?>" data-title="<?php echo esc_attr($episode['title']); ?>" data-duration="<?php echo esc_attr($episode_duration); ?>" data-hook="<?php echo esc_attr($episode_hook); ?>" data-permalink="<?php echo esc_url($episode['permalink']); ?>" data-transcript="<?php echo esc_url(isset($episode['transcript']) ? $episode['transcript'] : ''); ?>" data-chapters="<?php echo esc_url(isset($episode['chapters']) ? $episode['chapters'] : ''); ?>">
+                    <button type="button" class="mt-listen__episode<?php echo $index === 0 ? ' is-current' : ''; ?>" data-mt-episode data-episode-id="<?php echo esc_attr(mirrortalk_episode_reference($episode)); ?>" data-audio="<?php echo esc_url($episode['audio']); ?>" data-title="<?php echo esc_attr($episode['title']); ?>" data-duration="<?php echo esc_attr($episode_duration); ?>" data-hook="<?php echo esc_attr($episode_hook); ?>" data-permalink="<?php echo esc_url($episode['permalink']); ?>" data-transcript="<?php echo esc_url(isset($episode['transcript']) ? $episode['transcript'] : ''); ?>" data-chapters="<?php echo esc_url(isset($episode['chapters']) ? $episode['chapters'] : ''); ?>">
                         <span class="mt-listen__episode-index"><?php echo esc_html(str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT)); ?></span>
                         <span><strong><?php echo esc_html($episode['title']); ?></strong><small><?php echo esc_html(trim($episode['date'] . ($episode_duration ? ' · ' . $episode_duration : ''))); ?></small></span>
                         <span aria-hidden="true">▶</span>

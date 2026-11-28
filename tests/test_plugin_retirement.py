@@ -47,5 +47,5 @@ def test_release_version_includes_plugin_independence_work():
     style = (THEME_DIR / "style.css").read_text()
     functions = (THEME_DIR / "functions.php").read_text()
 
-    assert "Version:      8.49.0" in style
+    assert "Version:      8.49.2" in style
     assert "$version = '8.49.0';" in functions

@@ -64,6 +64,7 @@
     const button = event.target.closest('[data-mt-consent]');
     if (!button) return;
     try { localStorage.setItem(consentKey, button.dataset.mtConsent); } catch (_) {}
+    window.dispatchEvent(new CustomEvent('mt:analytics-consent', { detail: { status: button.dataset.mtConsent } }));
     choice.hidden = true;
     document.documentElement.classList.remove('mt-consent-pending');
     if (button.dataset.mtConsent === 'granted') trackPageView();

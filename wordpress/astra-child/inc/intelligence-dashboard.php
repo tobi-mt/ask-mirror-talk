@@ -170,7 +170,71 @@ add_action('rest_api_init', function () {
         'methods' => WP_REST_Server::CREATABLE, 'permission_callback' => '__return_true',
         'callback' => 'mirrortalk_intelligence_collect',
     ));
+    // Read-only, aggregate-only feed for the Podcast Reach dashboard. Authenticate
+    // with a WordPress Application Password belonging to an analytics manager.
+    register_rest_route('mirror-talk/v1', '/intelligence/podcast-player', array(
+        'methods' => WP_REST_Server::READABLE,
+        'permission_callback' => function () { return current_user_can('manage_mirrortalk_seo'); },
+        'callback' => 'mirrortalk_intelligence_podcast_player_report',
+    ));
 });
+
+function mirrortalk_intelligence_podcast_player_report(WP_REST_Request $request) {
+    global $wpdb;
+    $valid_date = function ($value) {
+        $date = DateTime::createFromFormat('!Y-m-d', (string) $value, new DateTimeZone('UTC'));
+        return $date && $date->format('Y-m-d') === (string) $value ? $date : null;
+    };
+    foreach (array('start', 'end') as $param) {
+        if ($request->get_param($param) !== null && !$valid_date($request->get_param($param))) {
+            return new WP_Error('invalid_period', __('Report dates must use the YYYY-MM-DD format.', 'astra-child'), array('status' => 400));
+        }
+    }
+    $end = $valid_date($request->get_param('end')) ?: new DateTime('yesterday', new DateTimeZone('UTC'));
+    $start = $valid_date($request->get_param('start')) ?: (clone $end)->modify('-29 days');
+    $span = (int) $start->diff($end)->format('%r%a');
+    if ($span < 0 || $span > 89) {
+        return new WP_Error('invalid_period', __('The report period must cover 1 to 90 days.', 'astra-child'), array('status' => 400));
+    }
+    $counts = "SUM(event_name='podcast_play') plays, SUM(event_name='podcast_pause') pauses,
+        SUM(event_name='podcast_engaged') meaningful_listens, SUM(event_name='podcast_complete') completions,
+        SUM(event_name='podcast_progress' AND progress_bucket=25) progress_25,
+        SUM(event_name='podcast_progress' AND progress_bucket=50) progress_50,
+        SUM(event_name='podcast_progress' AND progress_bucket=75) progress_75";
+    $where = "event_date >= %s AND event_date <= %s AND event_name IN ('podcast_play','podcast_pause','podcast_engaged','podcast_progress','podcast_complete')";
+    $table = mirrortalk_intelligence_table();
+    $bounds = array($start->format('Y-m-d'), $end->format('Y-m-d'));
+    $totals = $wpdb->get_row($wpdb->prepare("SELECT {$counts} FROM {$table} WHERE {$where}", $bounds), ARRAY_A);
+    $episodes = $wpdb->get_results($wpdb->prepare(
+        "SELECT episode_id, episode_title, {$counts} FROM {$table} WHERE {$where} AND episode_title <> ''
+         GROUP BY episode_id, episode_title ORDER BY plays DESC LIMIT 200",
+        $bounds
+    ), ARRAY_A);
+    if ($wpdb->last_error) {
+        return new WP_Error('report_failed', __('The podcast player report could not be generated.', 'astra-child'), array('status' => 500));
+    }
+    $as_ints = function ($row) {
+        $metrics = array();
+        foreach (array('plays', 'pauses', 'meaningful_listens', 'completions', 'progress_25', 'progress_50', 'progress_75') as $key) {
+            $metrics[$key] = (int) ($row[$key] ?? 0);
+        }
+        return $metrics;
+    };
+    $response = rest_ensure_response(array(
+        'source' => 'mirror-talk-website-first-party',
+        'period_start' => $bounds[0], 'period_end' => $bounds[1],
+        'generated_at' => gmdate('c'),
+        'totals' => $as_ints((array) $totals),
+        'episodes' => array_map(function ($row) use ($as_ints) {
+            return array_merge(array(
+                'episode_id' => (string) ($row['episode_id'] ?? ''),
+                'episode_title' => (string) ($row['episode_title'] ?? ''),
+            ), $as_ints($row));
+        }, (array) $episodes),
+    ));
+    $response->header('Cache-Control', 'no-store, private');
+    return $response;
+}
 
 function mirrortalk_intelligence_period() {
     $days = absint($_GET['period'] ?? 30);

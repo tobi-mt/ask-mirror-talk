@@ -2155,6 +2155,8 @@
 
     const playerEl = citationItem.querySelector('.amt-inline-player');
     const audio = playerEl.querySelector('.amt-audio');
+    audio.dataset.episodeId = citationItem.dataset.episodeId || '';
+    audio.dataset.episodeTitle = episodeTitle || '';
     activePlayer = playerEl;
 
     // Set start time and play

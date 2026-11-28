@@ -32,6 +32,7 @@
       const title = document.querySelector('[data-mt-listen-page-title]');
       if (!audio) return;
       audio.src = episode.dataset.audio;
+      audio.dataset.episodeId = episode.dataset.episodeId || '';
       audio.dataset.episodeTitle = episode.dataset.title || '';
       if (title) title.textContent = episode.dataset.title;
       document.querySelectorAll('[data-mt-listen-page-episode]').forEach((item) => item.classList.toggle('is-current', item === episode));

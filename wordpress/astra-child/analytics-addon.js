@@ -71,6 +71,7 @@
             consentControl.addEventListener('change', function() {
                 const nextConsent = this.checked ? 'granted' : 'denied';
                 storeAnalyticsConsent(nextConsent);
+                window.dispatchEvent(new CustomEvent('mt:analytics-consent', { detail: { status: nextConsent } }));
                 if (nextConsent === 'granted') {
                     initializeAnalytics();
                 } else {

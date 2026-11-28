@@ -111,6 +111,13 @@ function mirrortalk_asset_version($relative_path) {
     return (string) wp_get_theme()->get('Version') . '.' . $modified;
 }
 
+/** Stable, non-personal identifier used by web-player analytics. */
+function mirrortalk_episode_reference($episode) {
+    $reference = sanitize_text_field((string) ($episode['id'] ?? ''));
+    if ($reference === '') $reference = sanitize_title((string) ($episode['title'] ?? 'mirror-talk-episode'));
+    return substr($reference, 0, 160);
+}
+
 /**
  * Enqueue parent theme stylesheet
  * This loads the parent Astra theme's CSS before the child theme's CSS
@@ -304,6 +311,31 @@ function mirrortalk_child_enqueue_styles() {
         true
     );
     wp_script_add_data('mirror-talk-listen-everywhere', 'strategy', 'defer');
+
+    // GA4 itself remains owned by the site's existing consent/tag setup. This
+    // first-party asset only emits events when that setup exposes window.gtag.
+    wp_enqueue_script(
+        'mirror-talk-ga4-consent',
+        get_stylesheet_directory_uri() . '/assets/js/ga4-consent.js',
+        array(),
+        mirrortalk_asset_version('assets/js/ga4-consent.js'),
+        true
+    );
+    wp_script_add_data('mirror-talk-ga4-consent', 'strategy', 'defer');
+    wp_add_inline_script(
+        'mirror-talk-ga4-consent',
+        'window.MirrorTalkGA4Config=' . wp_json_encode(array('measurementId' => 'G-QESXHCP1J5')) . ';',
+        'before'
+    );
+
+    wp_enqueue_script(
+        'mirror-talk-web-player-analytics',
+        get_stylesheet_directory_uri() . '/assets/js/web-player-analytics.js',
+        array(),
+        mirrortalk_asset_version('assets/js/web-player-analytics.js'),
+        true
+    );
+    wp_script_add_data('mirror-talk-web-player-analytics', 'strategy', 'defer');
     $newsletter_issued_at = time();
     wp_localize_script('mirror-talk-listen-connect', 'MirrorTalkNewsletter', array(
         'ajaxUrl' => admin_url('admin-ajax.php'),

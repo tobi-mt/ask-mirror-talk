@@ -20,8 +20,10 @@
       }));
     } catch (_) {}
   };
-  const select = (url, episodeTitle, time = 0, play = true) => {
+  const select = (url, episodeTitle, time = 0, play = true, episodeId = '') => {
     audio.src = url;
+    audio.dataset.episodeId = episodeId || '';
+    audio.dataset.episodeTitle = episodeTitle || '';
     title.textContent = episodeTitle;
     audio.addEventListener('loadedmetadata', () => { if (time > 0 && Number.isFinite(time)) audio.currentTime = Math.min(time, audio.duration || time); }, { once: true });
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: episodeTitle, artist: 'Mirror Talk: Soulful Conversations' });
@@ -30,7 +32,7 @@
 
   const state = readState();
   if (state.audio) select(state.audio, state.title || 'Mirror Talk: Soulful Conversations', Number(state.time) || 0, Boolean(state.playing));
-  root.querySelectorAll('[data-mt-window-episode]').forEach((button) => button.addEventListener('click', () => select(button.dataset.audio, button.dataset.title)));
+  root.querySelectorAll('[data-mt-window-episode]').forEach((button) => button.addEventListener('click', () => select(button.dataset.audio, button.dataset.title, 0, true, button.dataset.episodeId)));
   ['play', 'pause', 'timeupdate', 'ended'].forEach((eventName) => audio.addEventListener(eventName, saveState));
   const returnLink = root.querySelector('[data-mt-return-site]');
   if (returnLink) returnLink.addEventListener('click', (event) => {

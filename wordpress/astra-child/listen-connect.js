@@ -234,6 +234,8 @@
         player.querySelectorAll('[data-mt-episode]').forEach((item) => item.classList.remove('is-current'));
         episode.classList.add('is-current');
         audio.src = episode.dataset.audio;
+        audio.dataset.episodeId = episode.dataset.episodeId || '';
+        audio.dataset.episodeTitle = episode.dataset.title || '';
         setEpisodePresentation(episode);
         progressReported = new Set();
         completionReported = false;

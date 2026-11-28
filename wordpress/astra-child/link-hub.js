@@ -28,6 +28,7 @@
       const title = hub.querySelector('[data-mt-link-hub-title]');
       if (!audio) return;
       audio.src = episode.dataset.audio || '';
+      audio.dataset.episodeId = episode.dataset.episodeId || '';
       audio.dataset.episodeTitle = episode.dataset.title || '';
       if (title) title.textContent = episode.dataset.title || '';
       hub.querySelectorAll('[data-mt-link-hub-episode]').forEach((item) => item.classList.toggle('is-current', item === episode));

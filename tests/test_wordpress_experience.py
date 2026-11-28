@@ -598,6 +598,18 @@ def test_separate_intelligence_dashboard_is_complete_private_and_exportable():
     assert ".mti-cards" in admin_css and "@media(max-width:600px)" in admin_css
 
 
+def test_podcast_player_report_is_private_aggregate_and_bounded():
+    dashboard = (THEME_DIR / "inc" / "intelligence-dashboard.php").read_text()
+    route = dashboard.split("'/intelligence/podcast-player'", 1)[1].split("));", 1)[0]
+    report = dashboard.split("function mirrortalk_intelligence_podcast_player_report", 1)[1].split("\nfunction ", 1)[0]
+
+    assert "WP_REST_Server::READABLE" in route
+    assert "current_user_can('manage_mirrortalk_seo')" in route and "__return_true" not in route
+    assert "$span < 0 || $span > 89" in report and "$wpdb->prepare" in report
+    assert "visitor_hash" not in report and "device_id" not in report and "country" not in report
+    assert "'Cache-Control', 'no-store, private'" in report
+
+
 def test_seo_learning_is_evidence_led_bounded_and_reversible():
     learning = (THEME_DIR / "inc" / "seo-learning.php").read_text()
     functions = (THEME_DIR / "functions.php").read_text()

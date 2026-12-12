@@ -154,3 +154,13 @@ reversible.
 - SEO studio: jump navigation, no duplicate connected-account setup forms, and guarded
   disconnect/erase actions.
 - All studio pages have zero horizontal overflow at 390 px; 342 tests pass.
+
+## Rendered-title collision resolution and cache hardening
+
+- 33 same-episode duplicate pages now 301 to the richer article; 4 genuinely different
+  groups stay published with distinct titles. The dashboard reports zero collisions and
+  the sitemap is down to 751 canonical URLs.
+- All 33 redirects and 8 kept version URLs verified; final crawl is 751/751 clean.
+- 301s are edge-cacheable; 40 concurrent bare redirects return zero 500s. LiteSpeed
+  Serve Stale is enabled and object cache is confirmed on.
+- 345 tests pass; release gate passes.

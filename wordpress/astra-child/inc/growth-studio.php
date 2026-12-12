@@ -234,6 +234,7 @@ function mirrortalk_growth_pick_episodes($search = '') {
     }
     $unique = array();
     foreach ($episodes as $episode) {
+        if (function_exists('mirrortalk_serp_is_redirect_source') && mirrortalk_serp_is_redirect_source($episode->ID)) continue;
         $replaced = false;
         foreach ($unique as $index => $existing) {
             if (!mirrortalk_growth_episode_similar($episode, $existing)) continue;

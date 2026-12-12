@@ -85,3 +85,28 @@ def test_mobile_admin_tables_and_navigation_are_scoped():
     assert "overflow-x: auto" in hardening
     assert "body.toplevel_page_mirror-talk-intelligence .mti-tabs" in hardening
     assert "grid-template-columns: repeat(auto-fit, minmax(110px, 1fr))" in hardening
+
+
+def test_reviewed_collision_tool_is_complete_and_reversible():
+    hardening = read("inc/production-hardening.php")
+    assert "function mirrortalk_reviewed_collision_plan" in hardening
+    assert "reviewed_rendered_title_collision" in hardening
+    assert "mirror-talk-collisions" in hardening
+    assert "Sometimes Life Shakes You Up (3D Sound)" in hardening
+    assert "Eric Winters: Courage & Self-Leadership, Pt 1" in hardening
+    assert "Overcoming Porn Addiction: J.K. Emezi" in hardening
+    assert "/why-manifestation-isnt-working-resistance-self-love-divine-timing-kelsey-aida/" in hardening
+    assert "update_option('mirrortalk_redirects'" in hardening
+    assert "No posts will be deleted" in hardening
+
+
+def test_permanent_redirects_are_edge_cacheable():
+    hardening = read("inc/production-hardening.php")
+    assert "Cache-Control: public, max-age=3600" in hardening
+    assert "CDN-Cache-Control: public, max-age=3600" in hardening
+    assert "X-LiteSpeed-Cache-Control: public,max-age=3600" in hardening
+
+
+def test_growth_picker_excludes_redirect_sources():
+    growth = read("inc/growth-studio.php")
+    assert "mirrortalk_serp_is_redirect_source" in growth

@@ -252,6 +252,12 @@ add_action('template_redirect', function () {
     if (empty($map[$path]['target'])) return;
     $code = (int) ($map[$path]['code'] ?? 301);
     wp_safe_redirect((string) $map[$path]['target'], in_array($code, array(301, 302, 307, 308), true) ? $code : 301, 'Mirror Talk SEO');
+    // Permanent rewrites are safe to cache at the edge. This keeps crawler
+    // bursts on HCDN/LiteSpeed instead of consuming PHP workers and DB
+    // connections. Rule changes are rare and are followed by a cache purge.
+    header('Cache-Control: public, max-age=3600');
+    header('CDN-Cache-Control: public, max-age=3600');
+    header('X-LiteSpeed-Cache-Control: public,max-age=3600');
     exit;
 }, 0);
 
@@ -517,4 +523,177 @@ add_action('admin_footer', function () {
     })();
     </script>
     <?php
+});
+
+
+/* -------------------------------------------------------------------------
+ * Reviewed rendered-title collisions.
+ *
+ * 33 pairs are the same episode published twice; the richer article is kept
+ * and the thinner page receives a reversible 301. Four groups are genuinely
+ * different (a 3D audio version, a Part 1, two different guests, and a general
+ * article versus a guest journey), so they stay published with distinct titles.
+ * ---------------------------------------------------------------------- */
+function mirrortalk_reviewed_collision_plan() {
+    return array(
+        'redirects' => array(
+            '/becoming-flawesome-with-kristina-mand-lakhiani-the-key-to-living-an-imperfectly-authentic-life/' => '/becoming-flawesome-with-kristina-mand-lakhiani/',
+            '/breaking-free-from-self-deception-and-repetitive-patterns-with-bizzie-gold/' => '/breaking-free-from-self-deception-and-repetitive-patterns/',
+            '/cathy-nesbitt-on-the-medicine-of-laughter-part-1-2/' => '/cathy-nesbitt-on-the-medicine-of-laughter-part-1/',
+            '/creating-the-life-of-your-dreams-with-chris-jankulovski-near-death-lessons/' => '/creating-the-life-of-your-dreams-with-chris-jankulovski/',
+            '/even-death-will-die-for-good-living-with-eternal-hope/' => '/even-death-will-die-for-good/',
+            '/freedom-requires-structure-build-success-on-your-own-terms-with-moe-choice/' => '/freedom-requires-structure/',
+            '/from-pain-to-purpose-red-light-therapy-resilience-recovery-john-graham-harper/' => '/from-pain-to-purpose-red-light-therapy-resilience-recovery-with-john-graham-harper/',
+            '/from-working-class-to-wealth-craig-cecilios-journey-to-financial-freedom/' => '/from-working-class-to-wealth/',
+            '/healing-the-body-by-awakening-the-kingdom-within-with-dr-moshe-daniel-block/' => '/healing-the-body-by-awakening-the-kingdom-within/',
+            '/hello-fear-my-old-friend-embracing-overcoming-fear-with-vulnerability/' => '/hello-fear-my-old-friend/',
+            '/how-to-align-your-purpose-with-your-profession-before-burnout-with-florian-kemmerich/' => '/how-to-align-your-purpose-with-your-profession-before-burnout/',
+            '/how-to-break-up-with-the-toxic-weight-loss-culture-with-katie-bramlett/' => '/how-to-break-up-with-the-toxic-weight-loss-culture/',
+            '/how-to-get-unstuck-and-gain-freedom-with-michael-jaquith/' => '/how-to-get-unstuck-and-gain-freedom/',
+            '/how-to-live-courageously-in-a-risky-world-with-clint-hatton-big-bold-brave/' => '/how-to-live-courageously-in-a-risky-world/',
+            '/how-to-unlock-your-best-self-andrew-dewars-guide-to-personal-growth-and-resilience/' => '/how-to-unlock-your-best-self/',
+            '/intentional-living-and-lifestyle-stewardship-how-to-become-an-authorised-wealth-distributor-with-larry-onan/' => '/intentional-living-lifestyle-stewardship-larry-onan/',
+            '/listening-to-your-body-for-self-healing-with-diane-cherico/' => '/listening-to-your-body-for-self-healing/',
+            '/living-the-life-your-soul-intended-soul-truths-on-healing-purpose-faith-and-becoming/' => '/living-the-life-your-soul-intended/',
+            '/loving-and-living-your-way-through-grief-with-emily-thiroux-threatt/' => '/loving-and-living-your-way-through-grief/',
+            '/overcoming-fear-and-negative-thoughts-effectively-with-maria-mantoudakis/' => '/overcoming-fear-and-negative-thoughts-effectively/',
+            '/paul-shepherd-on-soul-inspired-transformation-understanding-your-spirituality-genetic-code-to-obtain-purpose-fulfilment-flow-and-success/' => '/paul-shepherd-on-soul-inspired-transformation-understanding-your-spirituality-genetics-code-to-obtain-purpose-fulfilment-flow-and-success/',
+            '/reinvent-yourself-neuroscience-spirituality-the-power-of-possibility-with-dr-srini-pillay/' => '/reinvent-yourself-neuroscience-spirituality-the-power-of-possibility/',
+            '/revolutionizing-education-with-edtech-a-conversation-with-chris-hull/' => '/revolutionizing-education-with-edtech-with-chris-hull/',
+            '/revolutionizing-mens-health-exploring-the-power-of-telehealth-with-joshua-whalen/' => '/revolutionizing-mens-health-with-joshua-whalen/',
+            '/tapping-into-emotional-intelligence-and-a-powerful-culture-with-dr-shahrzad-nooravi/' => '/tapping-into-emotional-intelligence-and-a-powerful-culture/',
+            '/the-key-to-trauma-healing-uncovering-the-root-cause-with-andrew-hahn/' => '/the-key-to-trauma-healing/',
+            '/the-simple-path-to-becoming-your-best-self-with-constantin-morun/' => '/the-simple-path-to-becoming-your-best-self/',
+            '/triumphing-beyond-incarceration-with-jonathan-greene-from-bars-to-breakthroughs/' => '/triumphing-beyond-incarceration/',
+            '/unlocking-lasting-happiness-7-paths-to-joy-emotional-intelligence-and-thriving-through-crisis-with-dr-elia-gourgouris/' => '/unlocking-lasting-happiness/',
+            '/unveiling-your-radiance-with-joy-johnson-empowering-faith-career-and-purpose-with-unshakeable-confidence/' => '/unveiling-your-radiance-with-joy-johnson/',
+            '/what-happened-to-us-understanding-lifes-phases-decisions-destiny/' => '/what-happened-to-us-understanding-the-times-seasons-and-our-decisions/',
+            '/why-manifestation-isnt-working-resistance-self-love-divine-timing-kelsey-aida/' => '/why-manifestation-isnt-working-resistance-self-love-divine-timing-with-kelsey-aida/',
+            '/why-so-many-kids-feel-lost-and-how-to-raise-confident-purpose-driven-children-with-margot-machol-bisnow/' => '/why-so-many-kids-feel-lost-and-how-to-raise-confident-purpose-driven-children/',
+        ),
+        'titles' => array(
+            25111 => 'Sometimes Life Shakes You Up (3D Sound) | Mirror Talk',
+            25029 => 'Eric Winters: Courage & Self-Leadership, Pt 1 | Mirror Talk',
+            25138 => 'Dr. Kelechukwu Onwukamike: Mentorship | Mirror Talk',
+            24898 => 'Dr. Kelechukwu Onwukamike: Till We All Win | Mirror Talk',
+            24730 => 'Overcoming Porn Addiction: J.K. Emezi | Mirror Talk',
+        ),
+        'kept' => array(
+            __('Sometimes Life Shakes You Up - the original and the 3D Sound version', 'astra-child'),
+            __('Eric Winters - the full conversation and Part 1', 'astra-child'),
+            __('Dr. Kelechukwu Onwukamike - two different conversations', 'astra-child'),
+            __('Overcoming Porn Addiction - the general article and J.K. Emezi\'s personal journey', 'astra-child'),
+        ),
+    );
+}
+
+function mirrortalk_collision_post_label($path) {
+    $post_id = url_to_postid(home_url($path));
+    return $post_id ? get_the_title($post_id) : $path;
+}
+
+function mirrortalk_apply_reviewed_collision_redirects() {
+    $plan = mirrortalk_reviewed_collision_plan();
+    $rules = (array) get_option('mirrortalk_redirects', array());
+    $applied = 0;
+    foreach ($plan['redirects'] as $source => $target) {
+        $target_url = home_url($target);
+        if (!$target_url) continue;
+        $rules[$source] = array(
+            'target' => $target_url,
+            'code' => 301,
+            'hits' => (int) ($rules[$source]['hits'] ?? 0),
+            'created' => time(),
+            'automatic' => true,
+            'reason' => 'reviewed_rendered_title_collision',
+        );
+        $applied++;
+        do_action('litespeed_purge_url', home_url($source));
+    }
+    update_option('mirrortalk_redirects', $rules, false);
+    if (function_exists('mirrortalk_redirect_map_build')) mirrortalk_redirect_map_build($rules);
+    if (function_exists('mirrortalk_flush_discovery_documents')) mirrortalk_flush_discovery_documents();
+    update_option('mirrortalk_reviewed_collisions_applied', time(), false);
+    return $applied;
+}
+
+function mirrortalk_apply_reviewed_collision_titles() {
+    $plan = mirrortalk_reviewed_collision_plan();
+    $applied = 0;
+    foreach ($plan['titles'] as $post_id => $title) {
+        if (!get_post($post_id)) continue;
+        if (function_exists('mirrortalk_composer_v2_snapshot')) mirrortalk_composer_v2_snapshot($post_id);
+        update_post_meta($post_id, '_mirrortalk_meta_title', $title);
+        update_post_meta($post_id, '_mirrortalk_meta_title_manual', 1);
+        $decisions = (array) get_post_meta($post_id, '_mt_composer_decisions', true);
+        if (isset($decisions['search_title'])) {
+            $decisions['search_title']['status'] = 'editorial';
+            $decisions['search_title']['enabled'] = true;
+            update_post_meta($post_id, '_mt_composer_decisions', $decisions);
+        }
+        if (function_exists('mirrortalk_composer_v2_log')) mirrortalk_composer_v2_log($post_id, 'reviewed_title_collision', array('title' => $title));
+        if (function_exists('mirrortalk_indexnow_queue_url')) mirrortalk_indexnow_queue_url(get_permalink($post_id));
+        $applied++;
+    }
+    update_option('mirrortalk_reviewed_titles_applied', time(), false);
+    return $applied;
+}
+
+function mirrortalk_collision_review_page() {
+    if (!current_user_can('manage_mirrortalk_seo')) return;
+    $plan = mirrortalk_reviewed_collision_plan();
+    $redirects_done = (int) get_option('mirrortalk_reviewed_collisions_applied', 0);
+    $titles_done = (int) get_option('mirrortalk_reviewed_titles_applied', 0);
+    echo '<div class="wrap"><h1>' . esc_html__('Title collision review', 'astra-child') . '</h1>';
+    echo '<p>' . esc_html__('The 37 rendered-title collisions have been reviewed. 33 pairs are the same episode published twice: the richer article is kept and the thinner page receives a reversible 301. Four groups are genuinely different and stay published with distinct titles.', 'astra-child') . '</p>';
+    if (isset($_GET['mt_collisions'])) {
+        $count = absint($_GET['count'] ?? 0);
+        echo '<div class="notice notice-success"><p>' . esc_html(sprintf(__('%d reviewed redirects applied. No posts were deleted. Purge the CDN cache, then verify the old URLs.', 'astra-child'), $count)) . '</p></div>';
+    }
+    if (isset($_GET['mt_titles'])) {
+        $count = absint($_GET['count'] ?? 0);
+        echo '<div class="notice notice-success"><p>' . esc_html(sprintf(__('%d reviewed titles applied. The composer will not overwrite these manual titles.', 'astra-child'), $count)) . '</p></div>';
+    }
+    echo '<p><strong>' . esc_html__('Redirect status:', 'astra-child') . '</strong> ' . ($redirects_done ? esc_html(wp_date('j M Y H:i', $redirects_done)) : esc_html__('not applied yet', 'astra-child')) . ' · <strong>' . esc_html__('Title status:', 'astra-child') . '</strong> ' . ($titles_done ? esc_html(wp_date('j M Y H:i', $titles_done)) : esc_html__('not applied yet', 'astra-child')) . '</p>';
+    echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="display:inline-block;margin-right:10px" onsubmit="return confirm(\'Apply the 33 reviewed 301 redirects? No posts will be deleted, and the rules can be removed in the redirect manager.\')"><input type="hidden" name="action" value="mirrortalk_apply_reviewed_collisions">';
+    wp_nonce_field('mirrortalk_apply_reviewed_collisions');
+    echo '<button class="button button-primary" type="submit">' . esc_html(sprintf(__('Apply %d reviewed redirects', 'astra-child'), count($plan['redirects']))) . '</button></form>';
+    echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="display:inline-block" onsubmit="return confirm(\'Apply the 5 distinct titles? The Composer snapshots the previous values first.\')"><input type="hidden" name="action" value="mirrortalk_apply_reviewed_titles">';
+    wp_nonce_field('mirrortalk_apply_reviewed_titles');
+    echo '<button class="button" type="submit">' . esc_html(sprintf(__('Apply %d distinct titles', 'astra-child'), count($plan['titles']))) . '</button></form>';
+    echo '<p class="description">' . esc_html__('Rules can be removed in the SEO redirect manager. Posts are never deleted, and title changes are snapshotted by the Composer.', 'astra-child') . ' <a href="' . esc_url(admin_url('admin.php?page=mirror-talk-seo')) . '">' . esc_html__('Open redirect manager', 'astra-child') . '</a></p>';
+
+    echo '<h2>' . esc_html__('Same episode: 301 to the richer article', 'astra-child') . '</h2><div class="mti-table-wrap"><table class="widefat striped"><thead><tr><th>' . esc_html__('Duplicate page', 'astra-child') . '</th><th>' . esc_html__('Canonical article', 'astra-child') . '</th></tr></thead><tbody>';
+    foreach ($plan['redirects'] as $source => $target) {
+        echo '<tr><td><strong>' . esc_html(mirrortalk_collision_post_label($source)) . '</strong><br><code>' . esc_html($source) . '</code></td><td><strong>' . esc_html(mirrortalk_collision_post_label($target)) . '</strong><br><code>' . esc_html($target) . '</code></td></tr>';
+    }
+    echo '</tbody></table></div>';
+
+    echo '<h2>' . esc_html__('Genuinely different: keep both and distinguish the titles', 'astra-child') . '</h2><ul>';
+    foreach ($plan['kept'] as $item) echo '<li>' . esc_html($item) . '</li>';
+    echo '</ul><div class="mti-table-wrap"><table class="widefat striped"><thead><tr><th>' . esc_html__('Document', 'astra-child') . '</th><th>' . esc_html__('New public title', 'astra-child') . '</th></tr></thead><tbody>';
+    foreach ($plan['titles'] as $post_id => $title) {
+        echo '<tr><td><strong>' . esc_html(get_the_title($post_id)) . '</strong><br><code>#' . esc_html((string) $post_id) . '</code></td><td>' . esc_html($title) . '</td></tr>';
+    }
+    echo '</tbody></table></div></div>';
+}
+
+add_action('admin_menu', function () {
+    add_submenu_page('mirror-talk-intelligence', __('Title collision review', 'astra-child'), __('Title collision review', 'astra-child'), 'manage_mirrortalk_seo', 'mirror-talk-collisions', 'mirrortalk_collision_review_page');
+}, 26);
+
+add_action('admin_post_mirrortalk_apply_reviewed_collisions', function () {
+    if (!current_user_can('manage_mirrortalk_seo')) wp_die(esc_html__('You cannot apply these redirects.', 'astra-child'));
+    check_admin_referer('mirrortalk_apply_reviewed_collisions');
+    $count = mirrortalk_apply_reviewed_collision_redirects();
+    wp_safe_redirect(add_query_arg(array('page' => 'mirror-talk-collisions', 'mt_collisions' => 'redirects', 'count' => $count), admin_url('admin.php')));
+    exit;
+});
+
+add_action('admin_post_mirrortalk_apply_reviewed_titles', function () {
+    if (!current_user_can('manage_mirrortalk_seo')) wp_die(esc_html__('You cannot apply these titles.', 'astra-child'));
+    check_admin_referer('mirrortalk_apply_reviewed_titles');
+    $count = mirrortalk_apply_reviewed_collision_titles();
+    wp_safe_redirect(add_query_arg(array('page' => 'mirror-talk-collisions', 'mt_titles' => 'titles', 'count' => $count), admin_url('admin.php')));
+    exit;
 });

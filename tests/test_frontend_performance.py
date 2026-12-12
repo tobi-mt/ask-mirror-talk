@@ -94,3 +94,10 @@ def test_archive_cards_use_one_uniform_grid_rhythm():
     assert "grid-column: span 4 !important" in css
     assert "-webkit-line-clamp: 3" in css
     assert ".mt-feature__controls [data-mt-slider-toggle]" in css
+
+
+def test_homepage_template_uses_ascii_safe_arrow_entities():
+    template = (THEME / "page-templates" / "mirror-talk-home.php").read_text()
+    assert "&nearr;" in template
+    assert "↗" not in template
+    assert "Today\\'s question from Ask Mirror Talk" in template

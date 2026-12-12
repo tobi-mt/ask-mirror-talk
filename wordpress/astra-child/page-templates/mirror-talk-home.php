@@ -158,13 +158,13 @@ $contact_url = home_url('/contact/');
                 <a class="mt-topic-link" href="<?php echo esc_url($topic_url); ?>" data-mt-topic-link="<?php echo esc_attr($topic_slug); ?>">
                     <span><?php echo esc_html($topic['label']); ?></span>
                     <small><?php echo esc_html($topic['description']); ?></small>
-                    <strong aria-hidden="true">↗</strong>
+                    <strong aria-hidden="true">&nearr;</strong>
                 </a>
             <?php endforeach; ?>
         </div>
     </section>
 
-    <section class="mt-home__shell mt-home__living-question" aria-label="<?php esc_attr_e('Today’s question from Ask Mirror Talk', 'astra-child'); ?>">
+    <section class="mt-home__shell mt-home__living-question" aria-label="<?php esc_attr_e('Today\'s question from Ask Mirror Talk', 'astra-child'); ?>">
         <?php if (function_exists('mirrortalk_render_question_of_the_day')) mirrortalk_render_question_of_the_day('home'); ?>
     </section>
 

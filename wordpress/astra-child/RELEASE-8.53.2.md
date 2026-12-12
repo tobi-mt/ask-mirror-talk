@@ -13,6 +13,12 @@
   studio never invents a quotation, statistic or credential.
 - The operating cadence is documented in `GROWTH_PLAYBOOK_2026.md`.
 
+## Layout corrections
+
+- Carousel previous, next and pause controls now sit with the section heading, show the correct slide total, and use reliable arrow glyphs.
+- Archive and post grids use one uniform 3 / 2 / 1 column rhythm with consistent image ratios, clamped titles and excerpts, and aligned footers.
+- The footer reserves space for the fixed player and dock, and the smallest screens keep the hero clear of floating controls.
+
 ## Runtime and Core Web Vitals
 
 - Minifies the six heaviest scripts and five stylesheets, preferring generated

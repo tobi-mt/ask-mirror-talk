@@ -69,11 +69,18 @@ $contact_url = home_url('/contact/');
     );
     ?>
     <?php if ($featured_conversations->have_posts()) : ?>
+        <?php $feature_total = max(1, count($featured_conversations->posts)); ?>
         <section class="mt-home__shell mt-home__feature" aria-labelledby="mt-feature-title" data-mt-slider>
             <div class="mt-feature__heading">
                 <div>
                     <p class="mt-section-kicker"><?php esc_html_e('Featured conversations', 'astra-child'); ?></p>
                     <h2 id="mt-feature-title"><?php esc_html_e('A thought worth staying with.', 'astra-child'); ?></h2>
+                </div>
+                <div class="mt-feature__controls" role="group" aria-label="<?php esc_attr_e('Featured conversation controls', 'astra-child'); ?>">
+                    <button type="button" data-mt-slider-prev aria-label="<?php esc_attr_e('Previous featured conversation', 'astra-child'); ?>"><span aria-hidden="true">&larr;</span></button>
+                    <p class="mt-feature__status" aria-live="polite"><span data-mt-slider-current>1</span> / <?php echo esc_html((string) $feature_total); ?></p>
+                    <button type="button" data-mt-slider-next aria-label="<?php esc_attr_e('Next featured conversation', 'astra-child'); ?>"><span aria-hidden="true">&rarr;</span></button>
+                    <button type="button" data-mt-slider-toggle aria-pressed="false"><?php esc_html_e('Pause', 'astra-child'); ?></button>
                 </div>
             </div>
             <div class="mt-feature__viewport">
@@ -107,12 +114,6 @@ $contact_url = home_url('/contact/');
                     <?php $feature_index++; ?>
                 <?php endwhile; ?>
                 <?php wp_reset_postdata(); ?>
-            </div>
-            <div class="mt-feature__controls" role="group" aria-label="<?php esc_attr_e('Featured conversation controls', 'astra-child'); ?>">
-                <button type="button" data-mt-slider-prev aria-label="<?php esc_attr_e('Previous featured conversation', 'astra-child'); ?>"><span aria-hidden="true">←</span></button>
-                <p class="mt-feature__status" aria-live="polite"><span data-mt-slider-current>1</span> / <?php echo esc_html((string) max(1, (int) $feature_index)); ?></p>
-                <button type="button" data-mt-slider-next aria-label="<?php esc_attr_e('Next featured conversation', 'astra-child'); ?>"><span aria-hidden="true">→</span></button>
-                <button type="button" data-mt-slider-toggle aria-pressed="false"><?php esc_html_e('Pause', 'astra-child'); ?></button>
             </div>
             <div class="mt-feature__progress" aria-hidden="true"><span data-mt-slider-progress></span></div>
             <p class="mt-feature__personalization" data-mt-personalization-note hidden></p>

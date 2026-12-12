@@ -78,3 +78,19 @@ def test_fixed_player_does_not_cover_footer_or_ask_surface():
     assert "@media (max-width: 400px)" in css
     assert ".mt-ask-dock { display: none !important; }" in css
     assert ".mt-listen { left: auto !important; right: 12px !important; }" in css
+
+
+def test_carousel_controls_live_with_the_heading_and_count_all_slides():
+    template = (THEME / "page-templates" / "mirror-talk-home.php").read_text()
+    assert "$feature_total = max(1, count($featured_conversations->posts))" in template
+    assert "&larr;" in template and "&rarr;" in template
+    assert template.index("mt-feature__heading") < template.index("mt-feature__controls") < template.index("mt-feature__viewport")
+    assert 'echo esc_html((string) $feature_total)' in template
+
+
+def test_archive_cards_use_one_uniform_grid_rhythm():
+    css = (THEME / "mirror-talk-site.css").read_text()
+    assert ".mt-library__grid > .mt-editorial-card" in css
+    assert "grid-column: span 4 !important" in css
+    assert "-webkit-line-clamp: 3" in css
+    assert ".mt-feature__controls [data-mt-slider-toggle]" in css

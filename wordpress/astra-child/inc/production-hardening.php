@@ -287,6 +287,11 @@ add_action('admin_head', function () {
             position: sticky; right: 0; z-index: 1; background: #fff; box-shadow: -6px 0 12px rgba(0, 0, 0, .06);
         }
         body.mirror-talk-intelligence_page_mirror-talk-composer #wpbody-content table.widefat tr:nth-child(odd) td:last-child { background: #f6f7f7; }
+        body.mirror-talk-intelligence_page_mirror-talk-rss-ingestion #wpbody-content table.widefat th:last-child,
+        body.mirror-talk-intelligence_page_mirror-talk-rss-ingestion #wpbody-content table.widefat td:last-child {
+            position: sticky; right: 0; z-index: 1; background: #fff; box-shadow: -6px 0 12px rgba(0, 0, 0, .06);
+        }
+        body.mirror-talk-intelligence_page_mirror-talk-rss-ingestion #wpbody-content table.widefat tr:nth-child(odd) td:last-child { background: #f6f7f7; }
     }
     .mti-tabs { display: flex; flex-wrap: wrap; gap: 8px 18px; }
     .mt-admin-jump { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 18px; padding: 10px 12px; border: 1px solid #dcdcde; border-radius: 10px; background: #fff; }
@@ -362,6 +367,19 @@ add_action('admin_footer', function () {
                     row.appendChild(cell);
                     tbody.appendChild(row);
                 }
+                document.querySelectorAll('#wpbody-content th').forEach(function (th) {
+                    if (th.textContent.trim() === 'Report') th.textContent = 'Review';
+                });
+                document.querySelectorAll('#wpbody-content tbody tr').forEach(function (row) {
+                    var link = Array.prototype.find.call(row.querySelectorAll('a'), function (anchor) {
+                        return /Review, correct or restore/.test(anchor.textContent);
+                    });
+                    if (!link) return;
+                    var title = row.querySelector('td strong');
+                    title = title ? title.textContent.trim() : '';
+                    link.textContent = 'Review';
+                    if (title) link.setAttribute('aria-label', 'Review, correct or restore ' + title);
+                });
             } else {
                 document.querySelectorAll('.mt-composer-admin > p').forEach(function (p) {
                     if (p.textContent.indexOf('Protected URL:') !== -1) p.innerHTML = p.innerHTML.replace('Protected URL:', 'Public URL:');

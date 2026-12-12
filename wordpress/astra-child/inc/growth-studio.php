@@ -202,6 +202,19 @@ function mirrortalk_growth_episode_similar($left, $right) {
     if ($a === '' || $b === '') return false;
     if ($a === $b) return true;
     if (strpos($a, $b) === 0 || strpos($b, $a) === 0) return true;
+    if (function_exists('mirrortalk_serp_title_output') && function_exists('mirrortalk_serp_title_key')) {
+        $title_a = (string) get_post_meta($left->ID, '_mirrortalk_meta_title', true);
+        $title_b = (string) get_post_meta($right->ID, '_mirrortalk_meta_title', true);
+        if ($title_a === '') $title_a = get_the_title($left);
+        if ($title_b === '') $title_b = get_the_title($right);
+        $rendered_a = mirrortalk_serp_title_key(mirrortalk_serp_title_output($title_a, $left->ID));
+        $rendered_b = mirrortalk_serp_title_key(mirrortalk_serp_title_output($title_b, $right->ID));
+        if ($rendered_a !== '' && $rendered_a === $rendered_b) {
+            $time_a = (int) get_post_time('U', true, $left);
+            $time_b = (int) get_post_time('U', true, $right);
+            if (!$time_a || !$time_b || abs($time_a - $time_b) <= 14 * DAY_IN_SECONDS) return true;
+        }
+    }
     $wa = array_unique(preg_split('/\s+/', $a, -1, PREG_SPLIT_NO_EMPTY));
     $wb = array_unique(preg_split('/\s+/', $b, -1, PREG_SPLIT_NO_EMPTY));
     $union = count(array_unique(array_merge($wa, $wb)));
@@ -263,7 +276,7 @@ function mirrortalk_growth_studio_page() {
           <noscript><button class="button" type="submit"><?php esc_html_e('Open kit', 'astra-child'); ?></button></noscript>
         </form></header>
         <?php if ($kit) : ?>
-          <p class="description"><?php echo esc_html(sprintf(__('Kit for %1$s · %2$s · %3$s', 'astra-child'), $kit['title'], $kit['guest'] ?: __('guest not recorded', 'astra-child'), $kit['topic'])); ?></p>
+          <p class="description"><?php echo esc_html(sprintf(__('Kit for %1$s · %2$s', 'astra-child'), $kit['title'], $kit['topic'])); ?></p>
           <div class="mt-growth-grid">
             <?php mirrortalk_growth_copy_block(__('Email subject', 'astra-child'), $kit['subject'], 'mt-kit-subject'); ?>
             <?php mirrortalk_growth_copy_block(__('Email', 'astra-child'), $kit['email'], 'mt-kit-email'); ?>

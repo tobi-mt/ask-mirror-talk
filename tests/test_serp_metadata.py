@@ -133,3 +133,19 @@ def test_topic_titles_fit_and_sitemap_skips_redirect_sources():
     assert "isset($redirects[$path])" in core
     assert "Explore conversations about meaning" in journey
     assert "Explore grounded reflections on trauma" in journey
+
+
+def test_audit_measures_rendered_output_and_reports_collisions():
+    module = (THEME / "inc" / "serp-metadata.php").read_text()
+    assert "Measure what visitors and crawlers actually receive" in module
+    assert "$title = mirrortalk_serp_title_output(" in module
+    assert "$description = mirrortalk_serp_description_output(" in module
+    assert "$summary['rendered_collisions']" in module
+    assert "Rendered title collisions for editorial review" in module
+    assert "They are not exact duplicates, so they are left untouched for editorial review." in module
+
+
+def test_truncation_ignores_deliberate_parenthetical_drops():
+    module = (THEME / "inc" / "serp-metadata.php").read_text()
+    assert "$remainder = trim((string) substr($post_title" in module
+    assert "$remainder[0] === '('" in module

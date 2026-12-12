@@ -319,6 +319,10 @@ function mirrortalk_serp_title_is_truncated($title, $post_id = 0) {
     if ($post_id) {
         $post_title = mirrortalk_serp_trim_end(get_the_title($post_id));
         if ($post_title !== '' && mirrortalk_serp_strlen($core) < mirrortalk_serp_strlen($post_title) && stripos($post_title, $core) === 0) {
+            // Dropping a trailing guest attribution ("... (with Name)") is a
+            // deliberate editorial choice, not a clipped sentence.
+            $remainder = trim((string) substr($post_title, mirrortalk_serp_strlen($core)));
+            if ($remainder !== '' && $remainder[0] === '(') return false;
             $words = preg_split('/\s+/u', $core);
             $last = strtolower(preg_replace('/[^\p{L}\p{N}]+$/u', '', (string) end($words)));
             $weak = array('after','before','over','under','through','between','against','without','within','during','across','beyond','toward','upon','from','with','into','onto','about','for','of','to','in','on','at','by','and','or','the','a','an','your','my','our','their','this','that','what','how','why','when','where','who');
@@ -396,12 +400,18 @@ function mirrortalk_serp_audit_summary($fresh = false) {
         'description_issues' => 0,
         'title_issues' => 0,
         'samples' => array(),
+        'rendered_collisions' => array(),
     );
+    $rendered = array();
     foreach ($rows as $row) {
         if (mirrortalk_serp_is_redirect_source((int) $row['ID'])) continue;
         $summary['checked']++;
-        $description = (string) ($row['description'] ?? '');
-        $title = (string) ($row['title'] ?? '');
+        // Measure what visitors and crawlers actually receive, not the raw stored
+        // fragment. Render-time repair already completes clipped titles and
+        // rebuilds unfinished descriptions, so the audit must see that output.
+        $stored_title = (string) ($row['title'] ?? '');
+        $title = mirrortalk_serp_title_output($stored_title !== '' ? $stored_title : (string) $row['post_title'], (int) $row['ID']);
+        $description = mirrortalk_serp_description_output((string) ($row['description'] ?? ''), (int) $row['ID']);
         $description_bad = $description === ''
             || preg_match('/…\s*$/u', $description)
             || preg_match('/[a-z][.!?][A-Z]/', $description)
@@ -409,9 +419,21 @@ function mirrortalk_serp_audit_summary($fresh = false) {
         $title_core = $title;
         $suffix = MIRRORTALK_SERP_TITLE_SUFFIX;
         if (substr($title_core, -strlen($suffix)) === $suffix) $title_core = substr($title_core, 0, -strlen($suffix));
-        $title_bad = $title !== '' && (mirrortalk_serp_dangling($title_core) || mirrortalk_serp_strlen($title) > MIRRORTALK_SERP_TITLE_LIMIT || mirrortalk_serp_title_is_truncated($title, (int) $row['ID']));
+        $title_bad = $title !== '' && (mirrortalk_serp_strlen($title) > MIRRORTALK_SERP_TITLE_LIMIT || mirrortalk_serp_title_is_truncated($title, (int) $row['ID']));
         if ($description_bad) $summary['description_issues']++;
         if ($title_bad) $summary['title_issues']++;
+        // Track titles that collide after render-time repair. Distinct source
+        // titles can shorten to the same public title; those are editorial
+        // review items, never auto-merged.
+        $title_key = mirrortalk_serp_title_key($title);
+        if ($title_key !== '') {
+            if (!isset($rendered[$title_key])) $rendered[$title_key] = array('title' => $title, 'items' => array());
+            $rendered[$title_key]['items'][] = array(
+                'id' => (int) $row['ID'],
+                'title' => (string) $row['post_title'],
+                'url' => (string) get_permalink((int) $row['ID']),
+            );
+        }
         if (($description_bad || $title_bad) && count($summary['samples']) < 25) {
             $summary['samples'][] = array(
                 'post_id' => (int) $row['ID'],
@@ -424,6 +446,13 @@ function mirrortalk_serp_audit_summary($fresh = false) {
     }
     $summary['duplicate_clusters'] = mirrortalk_serp_duplicate_clusters(500);
     $summary['duplicates'] = count($summary['duplicate_clusters']);
+    $summary['rendered_collisions'] = array_values(array_filter($rendered, function ($group) {
+        return count($group['items']) > 1;
+    }));
+    usort($summary['rendered_collisions'], function ($a, $b) {
+        return count($b['items']) <=> count($a['items']);
+    });
+    $summary['rendered_collisions'] = array_slice($summary['rendered_collisions'], 0, 100);
     set_transient('mirrortalk_serp_audit', $summary, 10 * MINUTE_IN_SECONDS);
     return $summary;
 }
@@ -727,7 +756,8 @@ function mirrortalk_serp_metadata_panel() {
     echo '<section id="search-metadata" class="mti-panel"><header><div><p class="mti-kicker">SEARCH METADATA</p><h2>' . esc_html__('Complete titles and descriptions', 'astra-child') . '</h2><p>' . esc_html__('Search-result copy is rebuilt from the document itself when an earlier trim left a sentence unfinished. Every change is snapshotted and reversible; URLs, canonicals, quotations and body copy are never changed.', 'astra-child') . '</p></div><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_start">' . wp_nonce_field('mirrortalk_serp_repair_start', '_wpnonce', true, false) . '<button type="submit" class="button button-secondary">' . esc_html__('Repair search metadata', 'astra-child') . '</button>' . '</form>' . ($remaining > 0 ? '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_continue">' . wp_nonce_field('mirrortalk_serp_repair_continue', '_wpnonce', true, false) . '<button type="submit" class="button">' . esc_html__('Continue repair', 'astra-child') . '</button></form>' : '') . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_restore_false_positives">' . wp_nonce_field('mirrortalk_serp_restore_false_positives', '_wpnonce', true, false) . '<button type="submit" class="button">' . esc_html__('Restore false-positive titles', 'astra-child') . '</button></form>' . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(\'Create reversible 301 rewrites from duplicate exact-title URLs to the -2 canonical page? Posts are not deleted and rules can be removed in the redirect manager.\');"><input type="hidden" name="action" value="mirrortalk_serp_consolidate_duplicates">' . wp_nonce_field('mirrortalk_serp_consolidate_duplicates', '_wpnonce', true, false) . '<button type="submit" class="button button-primary">' . esc_html__('Consolidate exact-title duplicates', 'astra-child') . '</button></form>' . '</header>';
     echo '<div class="mti-cards mti-cards--compact"><article><small>' . esc_html__('Descriptions to repair', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['description_issues'])) . '</strong><span>' . esc_html__('of ' . number_format_i18n((int) $audit['checked']) . ' published documents', 'astra-child') . '</span></article>';
     echo '<article><small>' . esc_html__('Titles to repair', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['title_issues'])) . '</strong><span>' . esc_html__('unfinished or over 60 characters', 'astra-child') . '</span></article>';
-    echo '<article><small>' . esc_html__('Duplicate title clusters', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['duplicates'])) . '</strong><span>' . esc_html__('review only; never auto-merged', 'astra-child') . '</span></article>';
+    $rendered_collisions = count($audit['rendered_collisions'] ?? array());
+    echo '<article><small>' . esc_html__('Duplicate title clusters', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n($rendered_collisions ?: (int) $audit['duplicates'])) . '</strong><span>' . esc_html(sprintf(__('%d exact, %d rendered collisions, review only', 'astra-child'), (int) $audit['duplicates'], $rendered_collisions)) . '</span></article>';
     echo '<article><small>' . esc_html__('Repair queue', 'astra-child') . '</small><strong>' . esc_html($remaining > 0 ? number_format_i18n($remaining) . ' ' . __('remaining', 'astra-child') : __('Idle', 'astra-child')) . '</strong><span>' . esc_html(!empty($last['time']) ? sprintf(__('Last run %s · %s repaired', 'astra-child'), wp_date('j M Y H:i', (int) $last['time']), number_format_i18n((int) ($last['repaired'] ?? 0))) : __('No repair run yet', 'astra-child')) . '</span></article></div>';
     if (!empty($queue['ids']) && $remaining > 0) {
         echo '<p class="description">' . esc_html(sprintf(__('Batch repair is running in the background. %d documents already processed.', 'astra-child'), (int) ($queue['offset'] ?? 0))) . '</p>';
@@ -750,6 +780,17 @@ function mirrortalk_serp_metadata_panel() {
             echo '<tr><td>' . esc_html((string) $cluster['key']) . '</td><td>' . wp_kses_post(implode('<br>', $links)) . '</td></tr>';
         }
         echo '</tbody></table></div><p class="description">' . esc_html__('Consolidation and canonical decisions remain editorial. This panel never merges, redirects or deletes a document.', 'astra-child') . '</p>';
+    }
+    if (!empty($audit['rendered_collisions'])) {
+        echo '<h3>' . esc_html__('Rendered title collisions for editorial review', 'astra-child') . '</h3><div class="mti-table-wrap"><table class="widefat striped mti-filterable"><thead><tr><th>' . esc_html__('Public title', 'astra-child') . '</th><th>' . esc_html__('Distinct documents', 'astra-child') . '</th></tr></thead><tbody>';
+        foreach (array_slice($audit['rendered_collisions'], 0, 12) as $collision) {
+            $items = array();
+            foreach ((array) $collision['items'] as $item) {
+                $items[] = '<a href="' . esc_url(get_edit_post_link((int) $item['id'])) . '">' . esc_html((string) $item['title']) . '</a> <a href="' . esc_url((string) $item['url']) . '" target="_blank" rel="noopener">' . esc_html__('View', 'astra-child') . '</a>';
+            }
+            echo '<tr><td>' . esc_html((string) $collision['title']) . '</td><td>' . wp_kses_post(implode('<br>', $items)) . '</td></tr>';
+        }
+        echo '</tbody></table></div><p class="description">' . esc_html__('These documents have different source titles that shorten to the same public title. They are not exact duplicates, so they are left untouched for editorial review.', 'astra-child') . '</p>';
     }
     if (!empty($log)) {
         echo '<h3>' . esc_html__('Recent repairs', 'astra-child') . '</h3><div class="mti-table-wrap"><table class="widefat striped mti-filterable"><thead><tr><th>' . esc_html__('When', 'astra-child') . '</th><th>' . esc_html__('Document', 'astra-child') . '</th><th>' . esc_html__('Previous copy', 'astra-child') . '</th><th>' . esc_html__('Control', 'astra-child') . '</th></tr></thead><tbody>';

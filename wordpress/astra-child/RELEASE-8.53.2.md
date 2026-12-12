@@ -164,3 +164,15 @@ reversible.
 - 301s are edge-cacheable; 40 concurrent bare redirects return zero 500s. LiteSpeed
   Serve Stale is enabled and object cache is confirmed on.
 - 345 tests pass; release gate passes.
+
+## Knowledge, taxonomy and composer intelligence
+
+- Knowledge & Trust is now a guided three-group editor with readiness counts, a trust
+  badge, verification hints and a mark-reviewed action.
+- Guarded Taxonomy resolves topic hubs by slug, label, singular/plural and keywords,
+  surfaces coverage gaps, supports hub selection/filtering, and shows compact term chips.
+- Editorial Composer reports now group decisions, show attention counts and state badges,
+  provide top actions and a decision filter.
+- The quality gate measures rendered SERP output, so repaired titles no longer create
+  false warnings. A dead external guest link was removed. The gate reports zero issues.
+- 349 tests pass; 751/751 public URLs remain clean.

@@ -461,8 +461,12 @@ function mirrortalk_serp_audit_summary($fresh = false) {
 function mirrortalk_serp_quality_issues($post) {
     if (mirrortalk_serp_is_redirect_source($post->ID)) return array();
     $issues = array();
-    $title = (string) get_post_meta($post->ID, '_mirrortalk_meta_title', true);
-    $description = (string) get_post_meta($post->ID, '_mirrortalk_meta_description', true);
+    $stored_title = (string) get_post_meta($post->ID, '_mirrortalk_meta_title', true);
+    $stored_description = (string) get_post_meta($post->ID, '_mirrortalk_meta_description', true);
+    // Measure the public output. Stored fragments are already repaired by the
+    // renderer; flagging them here created false release-gate warnings.
+    $title = mirrortalk_serp_title_output($stored_title !== '' ? $stored_title : get_the_title($post), $post->ID);
+    $description = mirrortalk_serp_description_output($stored_description, $post->ID);
     if ($description === '') {
         $issues[] = array('severity' => 'medium', 'type' => 'missing_description', 'content' => get_the_title($post), 'detail' => __('No search description is stored for this document.', 'astra-child'), 'post_id' => $post->ID);
     } elseif (preg_match('/…\s*$/u', $description) || preg_match('/[a-z][.!?][A-Z]/', $description)) {

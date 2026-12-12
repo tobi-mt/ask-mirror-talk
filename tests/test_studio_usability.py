@@ -110,3 +110,39 @@ def test_permanent_redirects_are_edge_cacheable():
 def test_growth_picker_excludes_redirect_sources():
     growth = read("inc/growth-studio.php")
     assert "mirrortalk_serp_is_redirect_source" in growth
+
+
+def test_knowledge_trust_box_is_grouped_and_guided():
+    taxonomy = read("inc/guarded-taxonomy.php")
+    assert "mt-knowledge-summary" in taxonomy
+    assert "Guest & sources" in taxonomy
+    assert "Editorial knowledge" in taxonomy
+    assert "Trust & review" in taxonomy
+    assert "Mark reviewed today" in taxonomy
+    assert "data-mt-knowledge-trust" in taxonomy
+    assert "Only verified facts" in taxonomy
+
+
+def test_taxonomy_hub_mapping_surfaces_coverage_gaps():
+    taxonomy = read("inc/guarded-taxonomy.php")
+    assert "function mirrortalk_taxonomy_hub_map" in taxonomy
+    assert "topic-map categories approved" in taxonomy
+    assert "Select topic hubs" in taxonomy
+    assert "No existing category matches these topic hubs" in taxonomy
+
+
+def test_composer_report_groups_and_filters_decisions():
+    taxonomy = read("inc/guarded-taxonomy.php")
+    assert "mt-composer-summary" in taxonomy
+    assert "data-mt-composer-filter" in taxonomy
+    assert "No decisions match this view." in taxonomy
+    assert "data-mt-group-header" in taxonomy
+    assert "Approve current decisions|Recompose|Preview composed page" in taxonomy
+
+
+def test_quality_issues_measure_rendered_output():
+    serp = read("inc/serp-metadata.php")
+    assert "$stored_title" in serp
+    assert "$stored_description" in serp
+    assert "Measure the public output" in serp
+    assert "mirrortalk_serp_title_output($stored_title" in serp

@@ -43,12 +43,14 @@ function mirrortalk_serp_plain($value) {
 
 function mirrortalk_serp_stopwords() {
     return array(
-        'a','an','and','are','as','at','be','been','being','but','by','can','could','did','do','does',
-        'for','from','had','has','have','he','her','here','him','his','how','if','in','into','is','it',
-        'its','may','might','must','my','no','not','of','on','or','our','shall','she','should','so',
-        'than','that','the','their','them','then','there','these','they','this','those','to','was','we',
-        'were','what','when','where','which','while','who','why','will','with','would','you','your',
-        'about','after','before','between','over','under','via','vs','within','without','up','out',
+        // Strong function words that almost never complete a title. Particles
+        // such as "up" and "out" are deliberately excluded because they
+        // complete valid phrasal verbs ("Shakes You Up").
+        'a','an','and','are','at','be','been','being','but','by','can','could','did','do','does',
+        'for','from','had','has','have','he','her','him','his','how','if','in','into','is','it',
+        'its','may','might','must','my','of','on','or','our','shall','she','should',
+        'that','the','their','them','they','this','to','was','we','were','what','when','where',
+        'which','while','who','why','will','with','would','you','your',
     );
 }
 
@@ -69,10 +71,13 @@ function mirrortalk_serp_trim_end($text) {
 
 /** True when a fragment ends on a function word and reads as unfinished. */
 function mirrortalk_serp_dangling($text) {
+    // A complete question or exclamation is never an unfinished fragment.
+    if (preg_match('/[?!]\s*$/u', trim((string) $text))) return false;
     $text = strtolower(mirrortalk_serp_trim_end($text));
     if ($text === '') return true;
     $text = preg_replace('/[\.,;:!?—–]+$/u', '', $text);
     $words = preg_split('/\s+/u', (string) $text);
+    if (count($words) < 2) return false; // "About", "Resilience" are complete.
     $last = end($words);
     return $last === false || in_array($last, mirrortalk_serp_stopwords(), true);
 }
@@ -166,6 +171,10 @@ function mirrortalk_serp_post_text($post) {
 
 /** Build a complete, non-truncated description from existing document copy. */
 function mirrortalk_serp_description($post) {
+    $post = get_post($post);
+    if (!$post) return '';
+    if (in_array($post->post_name, array('blog', 'podcast-episodes'), true)) return __('Ideas, podcast conversations and grounded reflections for navigating purpose, relationships, healing, faith and meaningful growth.', 'astra-child');
+    if ($post->post_name === 'insights') return __('Explore curated Mirror Talk questions and reflections while keeping your personal saved insights private on your own device.', 'astra-child');
     $text = mirrortalk_serp_post_text($post);
     if ($text === '' || mirrortalk_serp_strlen($text) < 40) return '';
     // A removed lead-in can leave a lower-case clause at the start.
@@ -481,6 +490,7 @@ function mirrortalk_serp_repair_batch($limit = 40) {
         update_option('mirrortalk_serp_repair_queue', $queue, false);
         delete_transient('mirrortalk_serp_audit');
         mirrortalk_serp_queue_next(20);
+        if (!is_admin() && function_exists('mirrortalk_runtime_request_dispatch')) mirrortalk_runtime_request_dispatch();
     } else {
         $queue['completed'] = time();
         update_option('mirrortalk_serp_repair_queue', $queue, false);
@@ -514,12 +524,73 @@ function mirrortalk_serp_repair_start() {
     update_option('mirrortalk_serp_repair_queue', array('ids' => array_map('intval', $ids), 'offset' => 0, 'repaired' => 0, 'started' => time(), 'updated' => time()), false);
     delete_transient('mirrortalk_serp_audit');
     // Make visible progress immediately, then continue in the background.
-    // Keep the synchronous slice small enough for strict PHP time limits.
-    mirrortalk_serp_repair_batch(10);
+    mirrortalk_serp_repair_run_budget(20);
     wp_safe_redirect(add_query_arg(array('page' => 'mirror-talk-intelligence', 'mt_serp' => 'queued'), admin_url('admin.php')) . '#search-metadata');
     exit;
 }
 add_action('admin_post_mirrortalk_serp_repair_start', 'mirrortalk_serp_repair_start');
+
+/** Process the saved queue in short slices without ever resetting its offset. */
+function mirrortalk_serp_repair_run_budget($seconds = 20) {
+    $started = microtime(true);
+    do {
+        $result = mirrortalk_serp_repair_batch(20);
+        $remaining = (int) ($result['remaining'] ?? 0);
+    } while ($remaining > 0 && (microtime(true) - $started) < max(5, (int) $seconds));
+    return $result ?? array('checked' => 0, 'repaired' => 0, 'remaining' => 0);
+}
+
+function mirrortalk_serp_repair_continue() {
+    if (!current_user_can('manage_mirrortalk_seo')) wp_die(esc_html__('You cannot repair search metadata.', 'astra-child'));
+    check_admin_referer('mirrortalk_serp_repair_continue');
+    mirrortalk_serp_repair_run_budget(20);
+    wp_safe_redirect(add_query_arg(array('page' => 'mirror-talk-intelligence', 'mt_serp' => 'continued'), admin_url('admin.php')) . '#search-metadata');
+    exit;
+}
+add_action('admin_post_mirrortalk_serp_repair_continue', 'mirrortalk_serp_repair_continue');
+
+/**
+ * Undo title shortenings caused by a false-positive dangling word. Only the
+ * title is restored, and only when the previous value is complete under the
+ * current rules.
+ */
+function mirrortalk_serp_restore_false_positive_titles() {
+    $ids = get_posts(array('post_type' => array('post', 'page'), 'post_status' => 'publish', 'numberposts' => 2000, 'fields' => 'ids'));
+    $restored = 0;
+    foreach ($ids as $post_id) {
+        $history = (array) get_post_meta($post_id, '_mirrortalk_serp_previous', true);
+        if (!$history) continue;
+        $current = (string) get_post_meta($post_id, '_mirrortalk_meta_title', true);
+        $best = '';
+        foreach ($history as $snapshot) {
+            if (!is_array($snapshot) || empty($snapshot['title'])) continue;
+            $candidate = (string) $snapshot['title'];
+            if (mirrortalk_serp_strlen($candidate) > MIRRORTALK_SERP_TITLE_LIMIT) continue;
+            $core = $candidate;
+            $suffix = MIRRORTALK_SERP_TITLE_SUFFIX;
+            if (substr($core, -strlen($suffix)) === $suffix) $core = substr($core, 0, -strlen($suffix));
+            if (mirrortalk_serp_dangling($core)) continue;
+            if (mirrortalk_serp_strlen($candidate) > mirrortalk_serp_strlen($best)) $best = $candidate;
+        }
+        if ($best === '' || $best === $current) continue;
+        update_post_meta($post_id, '_mirrortalk_meta_title', $best);
+        // The title is now the best complete value; do not let a later pass
+        // re-apply a shorter fragment from the same history.
+        delete_post_meta($post_id, '_mirrortalk_serp_previous');
+        $restored++;
+    }
+    delete_transient('mirrortalk_serp_audit');
+    return $restored;
+}
+
+function mirrortalk_serp_restore_false_positives() {
+    if (!current_user_can('manage_mirrortalk_seo')) wp_die(esc_html__('You cannot restore search metadata.', 'astra-child'));
+    check_admin_referer('mirrortalk_serp_restore_false_positives');
+    mirrortalk_serp_restore_false_positive_titles();
+    wp_safe_redirect(add_query_arg(array('page' => 'mirror-talk-intelligence', 'mt_serp' => 'restored'), admin_url('admin.php')) . '#search-metadata');
+    exit;
+}
+add_action('admin_post_mirrortalk_serp_restore_false_positives', 'mirrortalk_serp_restore_false_positives');
 
 function mirrortalk_serp_restore_post() {
     $post_id = absint($_GET['post_id'] ?? 0);
@@ -553,7 +624,7 @@ function mirrortalk_serp_metadata_panel() {
     $last = (array) get_option('mirrortalk_serp_repair_last', array());
     $remaining = empty($queue['ids']) ? 0 : max(0, count((array) $queue['ids']) - (int) ($queue['offset'] ?? 0));
     $log = array_reverse((array) get_option('mirrortalk_serp_repair_log', array()));
-    echo '<section id="search-metadata" class="mti-panel"><header><div><p class="mti-kicker">SEARCH METADATA</p><h2>' . esc_html__('Complete titles and descriptions', 'astra-child') . '</h2><p>' . esc_html__('Search-result copy is rebuilt from the document itself when an earlier trim left a sentence unfinished. Every change is snapshotted and reversible; URLs, canonicals, quotations and body copy are never changed.', 'astra-child') . '</p></div><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_start">' . wp_nonce_field('mirrortalk_serp_repair_start', '_wpnonce', true, false) . '<button type="submit" class="button button-secondary">' . esc_html__('Repair search metadata', 'astra-child') . '</button>' . '</form></header>';
+    echo '<section id="search-metadata" class="mti-panel"><header><div><p class="mti-kicker">SEARCH METADATA</p><h2>' . esc_html__('Complete titles and descriptions', 'astra-child') . '</h2><p>' . esc_html__('Search-result copy is rebuilt from the document itself when an earlier trim left a sentence unfinished. Every change is snapshotted and reversible; URLs, canonicals, quotations and body copy are never changed.', 'astra-child') . '</p></div><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_start">' . wp_nonce_field('mirrortalk_serp_repair_start', '_wpnonce', true, false) . '<button type="submit" class="button button-secondary">' . esc_html__('Repair search metadata', 'astra-child') . '</button>' . '</form>' . ($remaining > 0 ? '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_continue">' . wp_nonce_field('mirrortalk_serp_repair_continue', '_wpnonce', true, false) . '<button type="submit" class="button">' . esc_html__('Continue repair', 'astra-child') . '</button></form>' : '') . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_restore_false_positives">' . wp_nonce_field('mirrortalk_serp_restore_false_positives', '_wpnonce', true, false) . '<button type="submit" class="button">' . esc_html__('Restore false-positive titles', 'astra-child') . '</button></form>' . '</header>';
     echo '<div class="mti-cards mti-cards--compact"><article><small>' . esc_html__('Descriptions to repair', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['description_issues'])) . '</strong><span>' . esc_html__('of ' . number_format_i18n((int) $audit['checked']) . ' published documents', 'astra-child') . '</span></article>';
     echo '<article><small>' . esc_html__('Titles to repair', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['title_issues'])) . '</strong><span>' . esc_html__('unfinished or over 60 characters', 'astra-child') . '</span></article>';
     echo '<article><small>' . esc_html__('Duplicate title clusters', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['duplicates'])) . '</strong><span>' . esc_html__('review only; never auto-merged', 'astra-child') . '</span></article>';

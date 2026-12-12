@@ -138,5 +138,5 @@ reversible.
   remains in the 784-URL sitemap. Stale Hostinger HCDN copies were purged.
 - Public redirects now use a read-only, autoloaded map and never rewrite the
   full rule set on a visitor request. Rule add/delete round-trip verified.
-- 38 rendered title collisions remain review-only in the dashboard; they are
+- 37 rendered title collisions remain review-only in the dashboard; they are
   distinct articles and are not auto-merged.

@@ -715,6 +715,17 @@ function ask_mirror_talk_ajax_handler() {
     $headers = array('Content-Type' => 'application/json');
     if ($client_ip) $headers['X-Forwarded-For'] = $client_ip;
 
+    // Optional signed visitor identity. Define MIRROR_TALK_PROXY_SECRET in
+    // wp-config.php and set TRUSTED_PROXY_SECRET to the same value in Railway.
+    // The secret is sent server-to-server only; it never reaches the browser.
+    $proxy_secret = defined('MIRROR_TALK_PROXY_SECRET')
+        ? trim((string) MIRROR_TALK_PROXY_SECRET)
+        : trim((string) get_option('mirrortalk_proxy_secret', ''));
+    if ($proxy_secret !== '' && $client_ip !== '') {
+        $headers['X-Mirror-Visitor-IP'] = $client_ip;
+        $headers['X-Mirror-Proxy-Secret'] = $proxy_secret;
+    }
+
     $response = wp_remote_post($api_url, array(
         'timeout' => 45,
         'headers' => $headers,

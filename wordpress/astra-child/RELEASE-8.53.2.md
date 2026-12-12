@@ -1,4 +1,4 @@
-# Mirror Talk 8.53.1 — Runtime, INP, search intelligence and Growth Studio
+# Mirror Talk 8.53.2 — Runtime, INP, search intelligence and Growth Studio
 
 ## Growth Studio
 

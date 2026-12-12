@@ -101,5 +101,8 @@ def test_public_ajax_preview_and_answer_output_are_hardened():
     # The proxy forwards a validated client address.
     assert "HTTP_CF_CONNECTING_IP" in widget and "FILTER_VALIDATE_IP" in widget
     assert "$headers['X-Forwarded-For'] = $client_ip" in widget
+    assert "MIRROR_TALK_PROXY_SECRET" in widget
+    assert "$headers['X-Mirror-Visitor-IP'] = $client_ip" in widget
+    assert "$headers['X-Mirror-Proxy-Secret'] = $proxy_secret" in widget
     # Remote answer text is escaped before the markdown subset runs.
     assert "text = escapeHtml(text);" in script

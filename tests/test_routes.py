@@ -197,6 +197,17 @@ def test_ingest_route_accepts_request(monkeypatch):
     assert called["count"] == 1
 
 
+def test_ingest_route_is_honest_when_worker_dependencies_are_missing(monkeypatch):
+    monkeypatch.setattr(ingest_routes, "admin_auth", lambda credentials, request: None)
+    monkeypatch.setattr(ingest_routes, "_ingestion_dependencies_available", lambda: False)
+    ingest_routes._ingest_started_at = 0.0
+
+    response = TestClient(app).post("/ingest", auth=("admin", "secret"))
+
+    assert response.status_code == 503
+    assert "worker service" in response.json()["detail"]
+
+
 def test_status_route_reports_ready_state():
     mark_db_initialized()
 

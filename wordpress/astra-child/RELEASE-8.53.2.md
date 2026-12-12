@@ -129,3 +129,14 @@ reversible.
   editor-encoding mojibake.
 - Full crawl: 784/784 canonical URLs healthy, zero PHP errors, missing metadata,
   schema failures, alt-text gaps or encoding artifacts. 331 tests pass; live gate passes.
+
+## Final cross-browser and redirect pass
+
+- 96/96 cross-browser checks pass on Chromium, Firefox and WebKit at 320, 390,
+  768 and 1440 px.
+- All 155 consolidated redirects return 301 to the correct target; no source
+  remains in the 784-URL sitemap. Stale Hostinger HCDN copies were purged.
+- Public redirects now use a read-only, autoloaded map and never rewrite the
+  full rule set on a visitor request. Rule add/delete round-trip verified.
+- 38 rendered title collisions remain review-only in the dashboard; they are
+  distinct articles and are not auto-merged.

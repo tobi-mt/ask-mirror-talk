@@ -188,3 +188,69 @@ function mirrortalk_hardening_release_bootstrap() {
 }
 add_action('admin_init', 'mirrortalk_hardening_release_bootstrap', 90);
 
+
+/**
+ * A redirect must never depend on a database write. The redirect manager used
+ * to persist a "hits" counter by rewriting the full rule set on every public
+ * redirect, which caused lock contention and intermittent database-error 500s
+ * under crawler bursts. Drop updates whose only change is a hit counter; real
+ * rule changes still save normally.
+ */
+add_filter('pre_update_option_mirrortalk_redirects', function ($value, $old_value) {
+    if (!is_array($value) || !is_array($old_value) || count($value) !== count($old_value)) return $value;
+    foreach ($value as $key => $rule) {
+        if (!isset($old_value[$key]) || !is_array($rule) || !is_array($old_value[$key])) return $value;
+        $next = $rule;
+        $previous = $old_value[$key];
+        unset($next['hits'], $previous['hits']);
+        if ($next !== $previous) return $value;
+    }
+    return $old_value;
+}, 10, 2);
+
+/**
+ * Build the lightweight, autoloaded lookup used on public requests. The full
+ * rule set stays available to the admin manager, but public traffic never has
+ * to query or deserialize it.
+ */
+function mirrortalk_redirect_map_build($rules = null) {
+    if ($rules === null) $rules = (array) get_option('mirrortalk_redirects', array());
+    $map = array();
+    foreach ((array) $rules as $path => $rule) {
+        if (empty($rule['target'])) continue;
+        $map[(string) $path] = array(
+            'target' => (string) $rule['target'],
+            'code' => (int) ($rule['code'] ?? 301),
+        );
+    }
+    update_option('mirrortalk_redirect_map', $map, true);
+    return $map;
+}
+add_action('update_option_mirrortalk_redirects', function ($old_value, $value) {
+    mirrortalk_redirect_map_build((array) $value);
+}, 10, 2);
+add_action('init', function () {
+    if (!is_array(get_option('mirrortalk_redirect_map', null))) mirrortalk_redirect_map_build();
+}, 2);
+add_action('admin_init', function () {
+    $rules = (array) get_option('mirrortalk_redirects', array());
+    $map = (array) get_option('mirrortalk_redirect_map', array());
+    if (count($map) !== count($rules)) mirrortalk_redirect_map_build($rules);
+}, 5);
+
+/**
+ * Serve managed redirects before the older handler can persist a hit counter.
+ * A public redirect must be a read-only operation; this handler exits after
+ * sending the 301, so no database write can delay or fail the response.
+ */
+add_action('template_redirect', function () {
+    if (is_admin()) return;
+    remove_action('template_redirect', 'mirrortalk_redirect_request', 1);
+    $path = wp_parse_url(home_url(add_query_arg(array())), PHP_URL_PATH);
+    if (!$path) return;
+    $map = (array) get_option('mirrortalk_redirect_map', array());
+    if (empty($map[$path]['target'])) return;
+    $code = (int) ($map[$path]['code'] ?? 301);
+    wp_safe_redirect((string) $map[$path]['target'], in_array($code, array(301, 302, 307, 308), true) ? $code : 301, 'Mirror Talk SEO');
+    exit;
+}, 0);

@@ -83,3 +83,13 @@ def test_operational_health_detects_stale_jobs_and_private_graph_fields():
         assert marker in evidence
     assert "visitor_hash|remote_addr|email|private_reflection|question_text" in evidence
     assert "severity'=>'critical'" in evidence
+
+
+def test_public_redirects_use_a_read_only_autoloaded_map():
+    hardening = (THEME / "inc" / "production-hardening.php").read_text()
+    assert "function mirrortalk_redirect_map_build" in hardening
+    assert "update_option('mirrortalk_redirect_map', $map, true)" in hardening
+    assert "remove_action('template_redirect', 'mirrortalk_redirect_request', 1)" in hardening
+    assert "add_action('template_redirect', function () {" in hardening
+    assert "}, 0);" in hardening
+    assert "pre_update_option_mirrortalk_redirects" in hardening

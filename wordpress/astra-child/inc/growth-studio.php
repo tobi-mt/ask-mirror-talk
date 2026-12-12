@@ -186,22 +186,82 @@ function mirrortalk_growth_briefs() {
 }
 
 function mirrortalk_growth_copy_block($label, $value, $id) {
-    echo '<div class="mt-growth-copy"><div class="mt-growth-copy__head"><strong>' . esc_html($label) . '</strong><button type="button" class="button button-small" data-mt-copy="' . esc_attr($id) . '">' . esc_html__('Copy', 'astra-child') . '</button></div>';
+    echo '<div class="mt-growth-copy"><div class="mt-growth-copy__head"><strong>' . esc_html($label) . '</strong><button type="button" class="button button-small" data-mt-copy="' . esc_attr($id) . '" aria-label="' . esc_attr(sprintf(__('Copy %s', 'astra-child'), $label)) . '">' . esc_html__('Copy', 'astra-child') . '</button></div>';
     echo '<textarea readonly id="' . esc_attr($id) . '" rows="' . (strpos($value, "\n") !== false ? '7' : '3') . '">' . esc_textarea($value) . '</textarea></div>';
+}
+
+function mirrortalk_growth_episode_key($episode) {
+    $title = strtolower(remove_accents(wp_strip_all_tags(get_the_title($episode))));
+    $title = preg_replace('/[^a-z0-9 ]+/', ' ', $title);
+    return trim(preg_replace('/\s+/', ' ', (string) $title));
+}
+
+function mirrortalk_growth_episode_similar($left, $right) {
+    $a = mirrortalk_growth_episode_key($left);
+    $b = mirrortalk_growth_episode_key($right);
+    if ($a === '' || $b === '') return false;
+    if ($a === $b) return true;
+    if (strpos($a, $b) === 0 || strpos($b, $a) === 0) return true;
+    $wa = array_unique(preg_split('/\s+/', $a, -1, PREG_SPLIT_NO_EMPTY));
+    $wb = array_unique(preg_split('/\s+/', $b, -1, PREG_SPLIT_NO_EMPTY));
+    $union = count(array_unique(array_merge($wa, $wb)));
+    if (!$union) return false;
+    return (count(array_intersect($wa, $wb)) / $union) >= 0.9;
+}
+
+function mirrortalk_growth_pick_episodes($search = '') {
+    $args = array('post_type' => 'post', 'post_status' => 'publish', 'numberposts' => $search !== '' ? 300 : 200, 'orderby' => 'date', 'order' => 'DESC');
+    if ($search !== '') $args['s'] = $search;
+    $episodes = get_posts($args);
+    if ($search !== '') {
+        $needle = strtolower(remove_accents($search));
+        $episodes = array_values(array_filter($episodes, function ($episode) use ($needle) {
+            return strpos(strtolower(remove_accents(wp_strip_all_tags(get_the_title($episode)))), $needle) !== false;
+        }));
+    }
+    $unique = array();
+    foreach ($episodes as $episode) {
+        $replaced = false;
+        foreach ($unique as $index => $existing) {
+            if (!mirrortalk_growth_episode_similar($episode, $existing)) continue;
+            if (str_word_count(wp_strip_all_tags($episode->post_content)) > str_word_count(wp_strip_all_tags($existing->post_content))) $unique[$index] = $episode;
+            $replaced = true;
+            break;
+        }
+        if (!$replaced) $unique[] = $episode;
+    }
+    return array_values($unique);
 }
 
 function mirrortalk_growth_studio_page() {
     if (!current_user_can('manage_mirrortalk_seo')) return;
     $kit_id = absint($_GET['kit'] ?? 0);
     $kit = $kit_id ? mirrortalk_growth_outreach_kit($kit_id) : array();
-    $episodes = get_posts(array('post_type' => 'post', 'post_status' => 'publish', 'numberposts' => 120, 'orderby' => 'date', 'order' => 'DESC'));
+    $episode_search = sanitize_text_field(wp_unslash($_GET['episode_search'] ?? ''));
+    $episodes = mirrortalk_growth_pick_episodes($episode_search);
+    if ($kit_id && !in_array($kit_id, wp_list_pluck($episodes, 'ID'), true)) {
+        $selected = get_post($kit_id);
+        if ($selected && $selected->post_status === 'publish' && $selected->post_type === 'post') array_unshift($episodes, $selected);
+    }
+    $briefs = mirrortalk_growth_briefs();
     ?>
     <div class="wrap mti-wrap">
       <div class="mti-head"><div><p class="mti-kicker">MIRROR TALK</p><h1><?php esc_html_e('Growth Studio', 'astra-child'); ?></h1><p><?php esc_html_e('Verified guest outreach kits and review-ready content briefs. Nothing here is published automatically and no quotation or credential is invented.', 'astra-child'); ?></p></div><a class="button" href="<?php echo esc_url(admin_url('admin-post.php?action=mirrortalk_growth_export&_wpnonce=' . wp_create_nonce('mirrortalk_growth_export'))); ?>"><?php esc_html_e('Download all briefs', 'astra-child'); ?></a></div>
-      <nav class="mti-tabs" aria-label="Growth sections"><a href="#outreach">Outreach kits</a><a href="#briefs">12 content briefs</a></nav>
+      <nav class="mti-tabs" aria-label="Growth sections"><a href="#outreach">Outreach kits</a><a href="#briefs"><?php echo esc_html(sprintf(__('%d content briefs', 'astra-child'), count($briefs))); ?></a></nav>
 
       <section id="outreach" class="mti-panel"><header><div><p class="mti-kicker">GUEST OUTREACH</p><h2><?php esc_html_e('A ready-to-send kit for a published conversation', 'astra-child'); ?></h2><p><?php esc_html_e('Choose an episode. The kit uses the published title, verified guest name (when entered), topic and canonical link. Review every line before sending.', 'astra-child'); ?></p></div>
-        <form method="get"><input type="hidden" name="page" value="mirror-talk-growth"><label><?php esc_html_e('Episode', 'astra-child'); ?> <select name="kit" onchange="this.form.submit()"><option value=""><?php esc_html_e('Choose an episode…', 'astra-child'); ?></option><?php foreach ($episodes as $episode) : ?><option value="<?php echo esc_attr((string) $episode->ID); ?>" <?php selected($kit_id, $episode->ID); ?>><?php echo esc_html(wp_html_excerpt(get_the_title($episode), 90, '…')); ?></option><?php endforeach; ?></select></label><noscript><button class="button" type="submit"><?php esc_html_e('Open kit', 'astra-child'); ?></button></noscript></form></header>
+        <form method="get" class="mt-growth-picker"><input type="hidden" name="page" value="mirror-talk-growth">
+          <p><label for="mt-growth-episode-search"><strong><?php esc_html_e('Find an episode', 'astra-child'); ?></strong></label><br>
+            <input type="search" id="mt-growth-episode-search" name="episode_search" value="<?php echo esc_attr($episode_search); ?>" placeholder="<?php esc_attr_e('Guest name or episode title…', 'astra-child'); ?>">
+            <button class="button" type="submit"><?php esc_html_e('Search', 'astra-child'); ?></button>
+            <?php if ($episode_search !== '') : ?><a href="<?php echo esc_url(add_query_arg(array('page' => 'mirror-talk-growth'), admin_url('admin.php'))); ?>"><?php esc_html_e('Clear search', 'astra-child'); ?></a><?php endif; ?>
+          </p>
+          <p><label for="mt-growth-episode-select"><?php esc_html_e('Episode', 'astra-child'); ?></label><br>
+            <select id="mt-growth-episode-select" name="kit" onchange="this.form.submit()"><option value=""><?php esc_html_e('Choose an episode…', 'astra-child'); ?></option><?php foreach ($episodes as $episode) : ?><option value="<?php echo esc_attr((string) $episode->ID); ?>" <?php selected($kit_id, $episode->ID); ?>><?php echo esc_html(wp_html_excerpt(get_the_title($episode), 90, '…')); ?></option><?php endforeach; ?></select>
+            <span class="description"><?php echo esc_html(sprintf(_n('%d matching episode', '%d matching episodes', count($episodes), 'astra-child'), count($episodes))); ?></span>
+          </p>
+          <noscript><button class="button" type="submit"><?php esc_html_e('Open kit', 'astra-child'); ?></button></noscript>
+        </form></header>
         <?php if ($kit) : ?>
           <p class="description"><?php echo esc_html(sprintf(__('Kit for %1$s · %2$s · %3$s', 'astra-child'), $kit['title'], $kit['guest'] ?: __('guest not recorded', 'astra-child'), $kit['topic'])); ?></p>
           <div class="mt-growth-grid">
@@ -217,8 +277,8 @@ function mirrortalk_growth_studio_page() {
         <?php else : ?><p class="mti-empty"><?php esc_html_e('Choose an episode above to build its outreach kit.', 'astra-child'); ?></p><?php endif; ?>
       </section>
 
-      <section id="briefs" class="mti-panel"><header><div><p class="mti-kicker">CONTENT BRIEFS</p><h2><?php esc_html_e('12 cornerstone briefs for non-brand search demand', 'astra-child'); ?></h2><p><?php esc_html_e('Each brief is a plan, not a published claim. Verify the source episodes, add original editorial judgement, then publish with the listed schema and internal links.', 'astra-child'); ?></p></div></header>
-        <?php foreach (mirrortalk_growth_briefs() as $index => $brief) : ?>
+      <section id="briefs" class="mti-panel"><header><div><p class="mti-kicker">CONTENT BRIEFS</p><h2><?php echo esc_html(sprintf(__('%d cornerstone briefs for non-brand search demand', 'astra-child'), count($briefs))); ?></h2><p><?php esc_html_e('Each brief is a plan, not a published claim. Verify the source episodes, add original editorial judgement, then publish with the listed schema and internal links.', 'astra-child'); ?></p></div></header>
+        <?php foreach ($briefs as $index => $brief) : ?>
           <details class="mt-growth-brief"<?php echo $index === 0 ? ' open' : ''; ?>>
             <summary><strong><?php echo esc_html($brief['title']); ?></strong> <span><?php echo esc_html($brief['hub']); ?> · <?php echo esc_html($brief['query']); ?></span></summary>
             <div class="mt-growth-brief__body">
@@ -239,7 +299,7 @@ function mirrortalk_growth_studio_page() {
       </section>
     </div>
     <style>
-      .mt-growth-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin:18px 0}
+      .mt-growth-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin:18px 0}.mt-growth-picker input[type=search]{min-width:min(420px,100%);margin:4px 0}.mt-growth-picker select{max-width:100%;width:100%}.mt-growth-picker p{margin:0 0 14px}
       .mt-growth-copy{border:1px solid #dcdcde;border-radius:8px;padding:12px;background:#fff}
       .mt-growth-copy__head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
       .mt-growth-copy textarea{width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5;border:1px solid #dcdcde;border-radius:6px;padding:8px;background:#f6f7f7}
@@ -255,11 +315,19 @@ function mirrortalk_growth_studio_page() {
       if (!button) return;
       var field = document.getElementById(button.getAttribute('data-mt-copy'));
       if (!field) return;
-      var done = function () { var old = button.textContent; button.textContent = 'Copied'; setTimeout(function () { button.textContent = old; }, 1400); };
+      var original = button.textContent;
+      var settled = false;
+      var done = function () { if (settled) return; settled = true; button.textContent = 'Copied'; setTimeout(function () { button.textContent = original; }, 1400); };
+      var fallback = function () { try { field.focus(); field.select(); document.execCommand('copy'); } catch (error) {} done(); };
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(field.value).then(done).catch(function () { field.select(); document.execCommand('copy'); done(); });
+        try {
+          navigator.clipboard.writeText(field.value).then(done).catch(fallback);
+          setTimeout(function () { if (!settled) fallback(); }, 800);
+        } catch (error) {
+          fallback();
+        }
       } else {
-        field.select(); document.execCommand('copy'); done();
+        fallback();
       }
     });
     </script>

@@ -254,3 +254,249 @@ add_action('template_redirect', function () {
     wp_safe_redirect((string) $map[$path]['target'], in_array($code, array(301, 302, 307, 308), true) ? $code : 301, 'Mirror Talk SEO');
     exit;
 }, 0);
+
+/* -------------------------------------------------------------------------
+ * Admin studio polish: searchable composer list, safer actions, mobile tables.
+ * ---------------------------------------------------------------------- */
+add_action('admin_head', function () {
+    echo '<style>
+    @media (max-width: 782px) {
+        body[class*="mirror-talk"] #wpbody-content table.widefat,
+        body[class*="mirror-talk"] .mt-composer-admin table {
+            display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+        }
+        body[class*="mirror-talk"] #wpbody-content table.widefat thead,
+        body[class*="mirror-talk"] #wpbody-content table.widefat tbody { min-width: 720px; }
+        body[class*="mirror-talk"] .mti-head,
+        body[class*="mirror-talk"] .mti-panel > header { flex-wrap: wrap; }
+        body[class*="mirror-talk"] .mti-head > div,
+        body[class*="mirror-talk"] .mti-panel > header > div { min-width: 0; }
+        body[class*="mirror-talk"] .card { min-width: 0; }
+        body[class*="mirror-talk"] .card h2,
+        body[class*="mirror-talk"] .card p { overflow-wrap: anywhere; }
+        body[class*="mirror-talk"] .mt-growth-picker select { width: 100%; max-width: 100%; min-width: 0; }
+        body[class*="mirror-talk"] .mt-composer-admin table th:last-child,
+        body[class*="mirror-talk"] .mt-composer-admin table td:last-child {
+            position: sticky; right: 0; z-index: 1; background: #fff; box-shadow: -6px 0 12px rgba(0, 0, 0, .06);
+        }
+        body[class*="mirror-talk"] .mt-composer-admin table tr:nth-child(odd) td:last-child { background: #f6f7f7; }
+        body.toplevel_page_mirror-talk-intelligence .mti-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 10px; }
+        body.toplevel_page_mirror-talk-intelligence .mti-tabs a { padding: 6px 8px; font-size: 12px; line-height: 1.35; }
+        body.mirror-talk-intelligence_page_mirror-talk-composer #wpbody-content table.widefat th:last-child,
+        body.mirror-talk-intelligence_page_mirror-talk-composer #wpbody-content table.widefat td:last-child {
+            position: sticky; right: 0; z-index: 1; background: #fff; box-shadow: -6px 0 12px rgba(0, 0, 0, .06);
+        }
+        body.mirror-talk-intelligence_page_mirror-talk-composer #wpbody-content table.widefat tr:nth-child(odd) td:last-child { background: #f6f7f7; }
+    }
+    .mti-tabs { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+    .mt-admin-jump { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 18px; padding: 10px 12px; border: 1px solid #dcdcde; border-radius: 10px; background: #fff; }
+    .mt-admin-jump a { text-decoration: none; font-weight: 600; }
+    .mt-admin-note { margin: 8px 0 0; color: #50575e; }
+    .mt-admin-counter { display: block; margin-top: 4px; color: #646970; font-size: 11px; text-align: right; }
+    </style>';
+});
+
+add_filter('posts_where', function ($where, $query) {
+    if (!is_admin()) return $where;
+    if (($_GET['page'] ?? '') !== 'mirror-talk-composer' || !empty($_GET['post_id'])) return $where;
+    $search = isset($_GET['s']) && is_string($_GET['s']) ? trim(wp_unslash($_GET['s'])) : '';
+    if ($search === '') return $where;
+    if ((int) $query->get('posts_per_page') !== 50) return $where;
+    global $wpdb;
+    return $where . $wpdb->prepare(" AND {$wpdb->posts}.post_title LIKE %s", '%' . $wpdb->esc_like($search) . '%');
+}, 10, 2);
+
+add_action('admin_footer', function () {
+    $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+    if ($page === 'mirror-talk-composer') {
+        ?>
+        <script>
+        (function () {
+            var params = new URLSearchParams(location.search);
+            var postId = params.get('post_id');
+            if (!postId) {
+                var select = document.querySelector('form select[name="content_type"]');
+                var form = select ? select.closest('form') : null;
+                var search = params.get('s') || '';
+                if (form) {
+                    select.value = params.get('content_type') || '';
+                    var label = document.createElement('label');
+                    label.appendChild(document.createTextNode('Search '));
+                    var input = document.createElement('input');
+                    input.type = 'search'; input.name = 's'; input.value = search; input.placeholder = 'Post or page title…';
+                    label.appendChild(input);
+                    form.appendChild(document.createTextNode(' '));
+                    form.appendChild(label);
+                    var button = document.createElement('button');
+                    button.className = 'button'; button.type = 'submit'; button.textContent = 'Search';
+                    form.appendChild(document.createTextNode(' '));
+                    form.appendChild(button);
+                    if (search) {
+                        var clear = document.createElement('a');
+                        clear.href = <?php echo wp_json_encode(admin_url('admin.php?page=mirror-talk-composer')); ?>;
+                        clear.textContent = 'Clear search';
+                        form.appendChild(document.createTextNode(' '));
+                        form.appendChild(clear);
+                    }
+                }
+                document.querySelectorAll('#wpbody-content th').forEach(function (th) {
+                    if (th.textContent.trim() === 'Protected URL') th.textContent = 'Public URL';
+                });
+                document.querySelectorAll('#wpbody-content tbody tr').forEach(function (tr) {
+                    var td = tr.children[4];
+                    if (!td) return;
+                    var path = td.textContent.trim();
+                    if (path.charAt(0) !== '/') return;
+                    td.textContent = '';
+                    var link = document.createElement('a');
+                    link.href = location.origin + path;
+                    link.target = '_blank'; link.rel = 'noopener'; link.textContent = path;
+                    td.appendChild(link);
+                });
+                var tbody = document.querySelector('#wpbody-content tbody');
+                if (tbody && !tbody.querySelector('tr') && search) {
+                    var row = document.createElement('tr');
+                    var cell = document.createElement('td');
+                    cell.colSpan = 6;
+                    cell.textContent = 'No content matches this search.';
+                    row.appendChild(cell);
+                    tbody.appendChild(row);
+                }
+            } else {
+                document.querySelectorAll('.mt-composer-admin > p').forEach(function (p) {
+                    if (p.textContent.indexOf('Protected URL:') !== -1) p.innerHTML = p.innerHTML.replace('Protected URL:', 'Public URL:');
+                    var next = p.nextElementSibling;
+                    if (p.textContent.indexOf('Source changed since composition') !== -1 && (!next || !next.classList.contains('mt-admin-note'))) {
+                        var note = document.createElement('p');
+                        note.className = 'description mt-admin-note';
+                        note.textContent = 'The source changed after composition. Choose Recompose to rebuild generated decisions from the current text, or review each decision below.';
+                        p.insertAdjacentElement('afterend', note);
+                    }
+                });
+                document.querySelectorAll('.mt-composer-admin table tbody tr').forEach(function (tr) {
+                    var label = tr.querySelector('td strong');
+                    var control = tr.querySelector('td:last-child a.button');
+                    if (label && control) control.setAttribute('aria-label', control.textContent.trim() + ' ' + label.textContent.trim());
+                });
+                [['search_title', 70], ['description', 320]].forEach(function (pair) {
+                    var field = document.querySelector('.mt-composer-corrections [name="' + pair[0] + '"]');
+                    if (!field) return;
+                    var counter = document.createElement('small');
+                    counter.className = 'mt-admin-counter';
+                    var update = function () { counter.textContent = field.value.length + ' / ' + pair[1] + ' characters'; };
+                    field.addEventListener('input', update); field.insertAdjacentElement('afterend', counter); update();
+                });
+            }
+        })();
+        </script>
+        <?php
+    }
+    if ($page === 'mirror-talk-seo') {
+        ?>
+        <script>
+        (function () {
+            document.querySelectorAll('a[href*="mirrortalk_connector_disconnect"]').forEach(function (link) {
+                link.addEventListener('click', function (event) {
+                    if (!window.confirm('Disconnect this search engine and erase its stored credentials? You can reconnect later.')) event.preventDefault();
+                });
+            });
+            ['Google Search Console', 'Bing Webmaster Tools'].forEach(function (title) {
+                var connected = Array.prototype.some.call(document.querySelectorAll('.card'), function (card) {
+                    var heading = card.querySelector('h3');
+                    return heading && heading.textContent.trim() === title && /Connected/i.test(card.innerText);
+                });
+                if (!connected) return;
+                var setup = Array.prototype.find.call(document.querySelectorAll('#wpbody-content h3'), function (heading) {
+                    return heading.textContent.trim() === title && !heading.closest('.card');
+                });
+                if (!setup) return;
+                var node = setup;
+                while (node) {
+                    var next = node.nextElementSibling;
+                    node.style.display = 'none';
+                    if (!next || next.matches('h2,h3')) break;
+                    node = next;
+                }
+            });
+            var headings = Array.prototype.filter.call(document.querySelectorAll('#wpbody-content h2'), function (heading) {
+                return /IndexNow|Search data connections|Redirect manager|Full-site link crawler|AI visibility|Readiness checks/.test(heading.textContent);
+            });
+            if (headings.length) {
+                var nav = document.createElement('nav');
+                nav.className = 'mt-admin-jump';
+                nav.setAttribute('aria-label', 'SEO sections');
+                headings.forEach(function (heading, index) {
+                    heading.id = heading.id || 'mt-seo-section-' + index;
+                    var link = document.createElement('a');
+                    link.href = '#' + heading.id;
+                    link.textContent = heading.textContent.trim();
+                    nav.appendChild(link);
+                });
+                var wrap = document.querySelector('#wpbody-content .wrap');
+                if (wrap) {
+                    var title = wrap.querySelector('h1');
+                    if (title && title.nextSibling) wrap.insertBefore(nav, title.nextSibling);
+                    else wrap.insertBefore(nav, wrap.firstChild);
+                }
+            }
+        })();
+        </script>
+        <?php
+    }
+});
+
+add_action('admin_footer', function () {
+    ?>
+    <script>
+    (function () {
+        if (document.body.className.indexOf('mirror-talk') === -1) return;
+        var confirmations = [
+            ['a[href*="mirrortalk_serp_restore_post"]', 'Restore the previous title and description for this document? The current values will be replaced.'],
+            ['a[href*="mt_elementor_action=restore"]', 'Restore the original Elementor version? The current content will be replaced.'],
+            ['a[href*="mt_elementor_action=auto_start"]', 'Start automatic migration now? Confirm the staging snapshot and backup are ready.'],
+            ['a[href*="mt_delete_redirect"]', 'Delete this redirect rule?'],
+            ['a[href*="mirrortalk_composer_v2_restore"]', 'Restore the previous Composer state? The current generated decisions will be replaced.']
+        ];
+        confirmations.forEach(function (pair) {
+            document.querySelectorAll(pair[0]).forEach(function (link) {
+                if (link.dataset.mtConfirm) return;
+                link.dataset.mtConfirm = '1';
+                link.addEventListener('click', function (event) {
+                    if (!window.confirm(pair[1])) event.preventDefault();
+                });
+            });
+        });
+        document.querySelectorAll('button, input[type="submit"]').forEach(function (button) {
+            var text = (button.textContent || button.value || '').trim();
+            if (text === 'Restore false-positive titles' && button.form && !button.dataset.mtConfirm) {
+                button.dataset.mtConfirm = '1';
+                button.form.addEventListener('submit', function (event) {
+                    if (!window.confirm('Restore titles that were incorrectly flagged? Review the queue first.')) event.preventDefault();
+                });
+            }
+            if (text === 'Remove assignment' && !button.dataset.mtConfirm) {
+                button.dataset.mtConfirm = '1';
+                button.addEventListener('click', function (event) {
+                    if (!window.confirm('Remove this assignment?')) event.preventDefault();
+                });
+            }
+        });
+        var fieldLabels = { name: 'Platform name', url: 'Destination URL', description: 'Short public description', icon_url: 'Approved icon URL', status: 'Verification status', method: 'Verification evidence', last_checked: 'Last checked date', enabled: 'Show publicly', order: 'Display order', category: 'Destination category' };
+        document.querySelectorAll('#wpbody-content input[name^="platforms["], #wpbody-content select[name^="platforms["]').forEach(function (field) {
+            var match = field.name.match(/\[([a-z_]+)\](?:\[\])?$/);
+            if (!match || !fieldLabels[match[1]] || field.getAttribute('aria-label')) return;
+            field.setAttribute('aria-label', fieldLabels[match[1]]);
+        });
+        document.querySelectorAll('table tbody tr').forEach(function (row) {
+            var first = row.querySelector('td');
+            var title = first ? first.textContent.trim().replace(/\s+/g, ' ').slice(0, 90) : '';
+            row.querySelectorAll('a, button').forEach(function (control) {
+                var text = control.textContent.trim();
+                if (!title || text.length > 24 || control.getAttribute('aria-label')) return;
+                if (/^(Restore|Revert|Remove|Delete|Enable|Disable|Approve)\b/i.test(text)) control.setAttribute('aria-label', text + ' ' + title);
+            });
+        });
+    })();
+    </script>
+    <?php
+});

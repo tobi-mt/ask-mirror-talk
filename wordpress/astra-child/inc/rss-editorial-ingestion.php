@@ -336,14 +336,90 @@ add_action('init',function(){
 },31);
 
 function mirrortalk_rss_ingestion_admin_page() {
-    if (!current_user_can('edit_posts')) return; $state=mirrortalk_rss_ingestion_state(); $inventory=array_reverse(mirrortalk_rss_ingestion_inventory(),true);
-    echo '<div class="wrap"><h1>'.esc_html__('RSS Editorial Pipeline','astra-child').'</h1><p>'.esc_html__('Bring every official episode into the owned Mirror Talk editorial system without duplicates or invented facts. The automatic workflow enriches pipeline-owned drafts, composes their SEO and presentation, verifies their media, and publishes only when every deterministic gate passes.','astra-child').'</p>';
-    echo '<div class="notice notice-info inline"><p><strong>'.esc_html__('Factual safeguard:','astra-child').'</strong> '.esc_html__('Verified feed titles, dates, audio, publisher notes, chapters and declared transcript links remain the factual source. Concise notes receive transparent editorial framing and reflection prompts; they are never presented as a transcript. Editor-owned changes are preserved.','astra-child').'</p></div>';
-    echo '<div style="display:grid;grid-template-columns:repeat(4,minmax(110px,1fr));gap:10px;margin:18px 0">'; foreach(array('total'=>__('Feed episodes','astra-child'),'scanned'=>__('Scanned','astra-child'),'linked'=>__('Matched','astra-child'),'drafted'=>__('Drafted','astra-child'),'published'=>__('Published automatically','astra-child'),'quarantined'=>__('Needs editorial evidence','astra-child'),'missing'=>__('Still missing','astra-child'),'errors'=>__('Errors','astra-child')) as$key=>$label) echo '<div style="background:#fff;border:1px solid #dcdcde;border-radius:10px;padding:14px"><strong style="font-size:22px">'.esc_html((string)$state[$key]).'</strong><br>'.esc_html($label).'</div>'; echo '</div>';
-    echo '<p><strong>'.esc_html__('Status:','astra-child').'</strong> '.esc_html(ucfirst($state['status'])).' · '.esc_html__('Mode:','astra-child').' '.esc_html(ucfirst($state['mode'])).($state['updated']?' · '.esc_html(wp_date('Y-m-d H:i',(int)$state['updated'])):'').'</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input type="hidden" name="action" value="mirrortalk_rss_ingestion_start">'; wp_nonce_field('mirrortalk_rss_ingestion_start'); echo '<button class="button button-primary" name="mode" value="auto" onclick="return confirm(\''.esc_js(__('Reconcile the feed, enrich existing pipeline drafts and quarantined episodes, compose SEO and media, and publish only episodes that pass every factual and quality gate?','astra-child')).'\')">'.esc_html__('Enrich and publish ready episodes','astra-child').'</button><button class="button" name="mode" value="scan">'.esc_html__('Scan only','astra-child').'</button><button class="button" name="mode" value="draft">'.esc_html__('Create drafts only','astra-child').'</button></form><p class="description">'.esc_html__('The same guarded workflow runs daily. A concise source note is no longer rejected merely for its length; only missing identity, media, placeholder text, failed composition or protected editor changes remain quarantined.','astra-child').'</p>';
-    echo '<h2>'.esc_html__('Episode inventory','astra-child').'</h2><table class="widefat striped"><thead><tr><th>'.esc_html__('Episode','astra-child').'</th><th>'.esc_html__('Source','astra-child').'</th><th>'.esc_html__('Editorial profile','astra-child').'</th><th>'.esc_html__('State','astra-child').'</th><th>'.esc_html__('Action','astra-child').'</th></tr></thead><tbody>';
-    foreach(array_slice($inventory,0,100,true) as$key=>$episode){$post_id=(int)($episode['post_id']??0);$failed=(array)($episode['automation_review']['reasons']??array());echo '<tr><td><strong>'.esc_html($episode['title']??'').'</strong><br><small>'.esc_html($episode['duration']??'').'</small></td><td><a href="'.esc_url($episode['permalink']??'').'" target="_blank" rel="noopener">'.esc_html__('Official feed','astra-child').'</a>'.(!empty($episode['transcript'])?' · '.esc_html__('Transcript declared','astra-child'):'').'</td><td>'.esc_html(ucwords(str_replace('-',' ',(string)($episode['tier']??'editorial')))).'</td><td>'.esc_html(ucwords(str_replace('-',' ',(string)($episode['status']??'missing')))).($failed?'<br><small>'.esc_html(implode(' · ',array_map(function($reason){return str_replace('_',' ',$reason);},$failed))).'</small>':'').'</td><td>';if($post_id)echo '<a href="'.esc_url(get_edit_post_link($post_id,'url')).'">'.esc_html__('Review draft/article','astra-child').'</a>';else echo '<a href="'.esc_url(wp_nonce_url(add_query_arg(array('action'=>'mirrortalk_rss_ingestion_one','episode'=>$key),admin_url('admin-post.php')),'mirrortalk_rss_ingestion_one_'.$key)).'">'.esc_html__('Create review draft','astra-child').'</a>';echo '</td></tr>';}
-    if(!$inventory)echo '<tr><td colspan="5">'.esc_html__('Run a scan to build the evidence inventory.','astra-child').'</td></tr>';echo '</tbody></table><p class="description">'.esc_html__('The table shows the latest 100 inventory records. The complete inventory remains available to the background pipeline.','astra-child').'</p></div>';
+    if (!current_user_can('edit_posts')) return;
+    $state = mirrortalk_rss_ingestion_state();
+    $inventory = array_reverse(mirrortalk_rss_ingestion_inventory(), true);
+    $total_all = count($inventory);
+    $totals = array('published' => 0, 'linked' => 0, 'draft' => 0, 'quarantined' => 0, 'needs-source' => 0, 'missing' => 0);
+    $matched = 0;
+    foreach ($inventory as $episode) {
+        $status = (string) ($episode['status'] ?? 'missing');
+        if (isset($totals[$status])) $totals[$status]++;
+        if (!empty($episode['post_id'])) $matched++;
+    }
+    $search = sanitize_text_field(wp_unslash($_GET['s'] ?? ''));
+    if ($search !== '') {
+        $needle = strtolower(remove_accents($search));
+        $inventory = array_filter($inventory, function ($episode) use ($needle) {
+            return strpos(strtolower(remove_accents((string) ($episode['title'] ?? ''))), $needle) !== false;
+        });
+    }
+    $per_page = 100;
+    $total_items = count($inventory);
+    $pages = max(1, (int) ceil($total_items / $per_page));
+    $paged = min($pages, max(1, absint($_GET['paged'] ?? 1)));
+    $slice = array_slice($inventory, ($paged - 1) * $per_page, $per_page, true);
+    $refresh_url = add_query_arg(array('page' => 'mirror-talk-rss-ingestion', 'mt_refresh' => time()), admin_url('admin.php'));
+    $clear_url = add_query_arg(array('page' => 'mirror-talk-rss-ingestion'), admin_url('admin.php'));
+
+    echo '<div class="wrap"><h1>' . esc_html__('RSS Editorial Pipeline', 'astra-child') . '</h1>';
+    echo '<p>' . esc_html__('Bring every official episode into the owned Mirror Talk editorial system without duplicates or invented facts. The automatic workflow enriches pipeline-owned drafts, composes their SEO and presentation, verifies their media, and publishes only when every deterministic gate passes.', 'astra-child') . '</p>';
+    echo '<div class="notice notice-info inline"><p><strong>' . esc_html__('Factual safeguard:', 'astra-child') . '</strong> ' . esc_html__('Verified feed titles, dates, audio, publisher notes, chapters and declared transcript links remain the factual source. Concise notes receive transparent editorial framing and reflection prompts; they are never presented as a transcript. Editor-owned changes are preserved.', 'astra-child') . '</p></div>';
+
+    $cards = array(
+        array($total_all, __('Feed episodes', 'astra-child')),
+        array($matched, __('Matched', 'astra-child')),
+        array($totals['published'], __('Published', 'astra-child')),
+        array($totals['draft'], __('Drafts', 'astra-child')),
+        array($totals['quarantined'], __('Needs editorial evidence', 'astra-child')),
+        array($totals['missing'] + $totals['needs-source'], __('Still missing', 'astra-child')),
+        array((int) $state['errors'], __('Errors (last run)', 'astra-child')),
+    );
+    echo '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0">';
+    foreach ($cards as $card) {
+        echo '<div style="background:#fff;border:1px solid #dcdcde;border-radius:10px;padding:14px"><strong style="font-size:22px">' . esc_html(number_format_i18n((int) $card[0])) . '</strong><br>' . esc_html($card[1]) . '</div>';
+    }
+    echo '</div>';
+
+    echo '<p><strong>' . esc_html__('Status:', 'astra-child') . '</strong> ' . esc_html(ucfirst((string) $state['status'])) . ' · ' . esc_html__('Mode:', 'astra-child') . ' ' . esc_html(ucfirst((string) $state['mode'])) . ($state['updated'] ? ' · ' . esc_html(wp_date('Y-m-d H:i', (int) $state['updated'])) : '') . ' · <a href="' . esc_url($refresh_url) . '">' . esc_html__('Refresh status', 'astra-child') . '</a></p>';
+    $run_label = $state['status'] === 'running' ? __('This run:', 'astra-child') : __('Last run:', 'astra-child');
+    echo '<p class="description">' . esc_html($run_label . ' ' . sprintf(__('scanned %1$d · drafted %2$d · published %3$d · quarantined %4$d.', 'astra-child'), (int) $state['scanned'], (int) $state['drafted'], (int) $state['published'], (int) $state['quarantined'])) . '</p>';
+    if ($state['status'] === 'running') {
+        $progress = (int) $state['total'] ? min(100, (int) round(((int) $state['scanned'] / (int) $state['total']) * 100)) : 0;
+        echo '<p class="description">' . esc_html(sprintf(__('Progress: %1$d of %2$d episodes (%3$d%%). Use Refresh status for the latest count.', 'astra-child'), (int) $state['scanned'], (int) $state['total'], $progress)) . '</p>';
+    }
+
+    echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input type="hidden" name="action" value="mirrortalk_rss_ingestion_start">';
+    wp_nonce_field('mirrortalk_rss_ingestion_start');
+    echo '<button class="button button-primary" name="mode" value="auto" onclick="return confirm(\'' . esc_js(__('Reconcile the feed, enrich existing pipeline drafts and quarantined episodes, compose SEO and media, and publish only episodes that pass every factual and quality gate?', 'astra-child')) . '\')">' . esc_html__('Enrich and publish ready episodes', 'astra-child') . '</button><button class="button" name="mode" value="scan">' . esc_html__('Scan only', 'astra-child') . '</button><button class="button" name="mode" value="draft">' . esc_html__('Create drafts only', 'astra-child') . '</button></form>';
+    echo '<p class="description">' . esc_html__('The same guarded workflow runs daily. A concise source note is no longer rejected merely for its length; only missing identity, media, placeholder text, failed composition or protected editor changes remain quarantined.', 'astra-child') . '</p>';
+
+    echo '<form method="get" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0"><input type="hidden" name="page" value="mirror-talk-rss-ingestion"><label>' . esc_html__('Search episodes', 'astra-child') . ' <input type="search" name="s" value="' . esc_attr($search) . '" placeholder="' . esc_attr__('Guest or episode title…', 'astra-child') . '"></label><button class="button">' . esc_html__('Search', 'astra-child') . '</button>';
+    if ($search !== '') echo '<a href="' . esc_url($clear_url) . '">' . esc_html__('Clear search', 'astra-child') . '</a>';
+    echo '</form>';
+
+    echo '<h2>' . esc_html__('Episode inventory', 'astra-child') . '</h2><table class="widefat striped"><thead><tr><th>' . esc_html__('Episode', 'astra-child') . '</th><th>' . esc_html__('Source', 'astra-child') . '</th><th>' . esc_html__('Editorial profile', 'astra-child') . '</th><th>' . esc_html__('State', 'astra-child') . '</th><th>' . esc_html__('Action', 'astra-child') . '</th></tr></thead><tbody>';
+    foreach ($slice as $key => $episode) {
+        $post_id = (int) ($episode['post_id'] ?? 0);
+        $failed = (array) ($episode['automation_review']['reasons'] ?? array());
+        $duration = (string) ($episode['duration'] ?? '');
+        if ($duration !== '' && function_exists('mirrortalk_rss_ingestion_seconds')) {
+            $seconds = (int) mirrortalk_rss_ingestion_seconds($duration);
+            if ($seconds > 0) $duration = sprintf('%d:%02d', floor($seconds / 60), $seconds % 60);
+        }
+        echo '<tr><td><strong>' . esc_html((string) ($episode['title'] ?? '')) . '</strong><br><small>' . esc_html($duration) . '</small></td><td><a href="' . esc_url((string) ($episode['permalink'] ?? '')) . '" target="_blank" rel="noopener">' . esc_html__('Official feed', 'astra-child') . '</a>' . (!empty($episode['transcript']) ? ' · ' . esc_html__('Transcript declared', 'astra-child') : '') . '</td><td>' . esc_html(ucwords(str_replace('-', ' ', (string) ($episode['tier'] ?? 'editorial')))) . '</td><td>' . esc_html(ucwords(str_replace('-', ' ', (string) ($episode['status'] ?? 'missing')))) . ($failed ? '<br><small>' . esc_html(implode(' · ', array_map(function ($reason) { return str_replace('_', ' ', $reason); }, $failed))) . '</small>' : '') . '</td><td>';
+        if ($post_id) echo '<a href="' . esc_url(get_edit_post_link($post_id, 'url')) . '">' . esc_html__('Review draft/article', 'astra-child') . '</a>';
+        else echo '<a href="' . esc_url(wp_nonce_url(add_query_arg(array('action' => 'mirrortalk_rss_ingestion_one', 'episode' => $key), admin_url('admin-post.php')), 'mirrortalk_rss_ingestion_one_' . $key)) . '">' . esc_html__('Create review draft', 'astra-child') . '</a>';
+        echo '</td></tr>';
+    }
+    if (!$slice) echo '<tr><td colspan="5">' . esc_html($search !== '' ? __('No episodes match this search.', 'astra-child') : __('Run a scan to build the evidence inventory.', 'astra-child')) . '</td></tr>';
+    echo '</tbody></table>';
+
+    if ($pages > 1) {
+        echo '<div class="tablenav"><div class="tablenav-pages">' . wp_kses_post(paginate_links(array('base' => add_query_arg('paged', '%#%'), 'format' => '', 'current' => $paged, 'total' => $pages, 'prev_text' => '&laquo;', 'next_text' => '&raquo;'))) . '</div></div>';
+    }
+    if ($total_items) echo '<p class="description">' . esc_html(sprintf(__('Showing %1$d–%2$d of %3$d inventory records.', 'astra-child'), ($paged - 1) * $per_page + 1, min($total_items, $paged * $per_page), $total_items)) . '</p>';
+    echo '</div>';
 }
 add_action('admin_menu', function(){ add_submenu_page('mirror-talk-intelligence',__('RSS Editorial Pipeline','astra-child'),__('RSS Editorial Pipeline','astra-child'),'edit_posts','mirror-talk-rss-ingestion','mirrortalk_rss_ingestion_admin_page'); }, 24);
 

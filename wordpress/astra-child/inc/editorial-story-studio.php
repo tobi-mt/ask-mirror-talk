@@ -120,10 +120,31 @@ add_action('init',function(){
 },30);
 
 function mirrortalk_story_studio_episode_options() {
-    $episodes = get_transient('mirrortalk_feed_episodes_v2');
-    if (!is_array($episodes) || !$episodes) $episodes = get_option('mirrortalk_feed_episodes_last_good_v2', array());
-    if ((!is_array($episodes) || !$episodes) && !wp_next_scheduled('mirrortalk_refresh_podcast_feed')) wp_schedule_single_event(time()+10, 'mirrortalk_refresh_podcast_feed');
-    return is_array($episodes) ? array_slice($episodes, 0, 12) : array();
+    $episodes = array();
+    if (function_exists('mirrortalk_rss_ingestion_inventory')) {
+        $seen_audio = array();
+        foreach ((array) mirrortalk_rss_ingestion_inventory() as $record) {
+            if (empty($record['audio']) || empty($record['title']) || isset($seen_audio[$record['audio']])) continue;
+            $seen_audio[$record['audio']] = true;
+            $episodes[] = array(
+                'id' => (string) ($record['key'] ?? ''),
+                'title' => (string) $record['title'],
+                'audio' => (string) $record['audio'],
+                'permalink' => (string) ($record['permalink'] ?? ''),
+                'date' => !empty($record['published_gmt']) ? wp_date('M j', (int) $record['published_gmt']) : '',
+                'duration' => (string) ($record['duration'] ?? ''),
+                'hook' => '',
+                'transcript' => (string) ($record['transcript'] ?? ''),
+                'chapters' => (string) ($record['chapters'] ?? ''),
+            );
+        }
+    }
+    if (!$episodes) {
+        $episodes = get_transient('mirrortalk_feed_episodes_v2');
+        if (!is_array($episodes) || !$episodes) $episodes = get_option('mirrortalk_feed_episodes_last_good_v2', array());
+        if ((!is_array($episodes) || !$episodes) && !wp_next_scheduled('mirrortalk_refresh_podcast_feed')) wp_schedule_single_event(time()+10, 'mirrortalk_refresh_podcast_feed');
+    }
+    return is_array($episodes) ? array_values(array_slice($episodes, 0, 600)) : array();
 }
 
 function mirrortalk_story_studio_title_tokens($value) {
@@ -189,6 +210,7 @@ function mirrortalk_story_studio_meta_box($post) {
             <fieldset><legend><strong><?php esc_html_e('Podcast moment', 'astra-child'); ?></strong></legend>
                 <label><input type="radio" name="mt_story_podcast_mode" value="latest" <?php checked($settings['podcast_mode'], 'latest'); ?>> <?php esc_html_e('Use the selected episode, or the latest when unavailable', 'astra-child'); ?></label><br>
                 <label><input type="radio" name="mt_story_podcast_mode" value="none" <?php checked($settings['podcast_mode'], 'none'); ?>> <?php esc_html_e('No inline podcast player', 'astra-child'); ?></label>
+                <p><label for="mt-story-episode-search"><?php esc_html_e('Find an episode', 'astra-child'); ?></label><br><input class="widefat" type="search" id="mt-story-episode-search" placeholder="<?php esc_attr_e('Search by guest or episode title…', 'astra-child'); ?>" autocomplete="off"></p>
                 <p><label for="mt-story-episode"><?php esc_html_e('Episode', 'astra-child'); ?></label><br><select class="widefat" id="mt-story-episode" name="mt_story_podcast_audio"><option value=""><?php esc_html_e('Latest episode automatically', 'astra-child'); ?></option><?php foreach ($episodes as $episode) : ?><option value="<?php echo esc_attr($episode['audio']); ?>" <?php selected($settings['podcast_audio'], $episode['audio']); ?>><?php echo esc_html($episode['title']); ?></option><?php endforeach; ?></select></p>
             </fieldset>
             <fieldset><legend><strong><?php esc_html_e('YouTube moment', 'astra-child'); ?></strong></legend>
@@ -209,10 +231,42 @@ add_action('add_meta_boxes', function () {
     foreach (array('post','page') as $type) add_meta_box('mirrortalk-story-studio', __('Mirror Talk Story Studio', 'astra-child'), 'mirrortalk_story_studio_meta_box', $type, 'normal', 'high');
 }, 29);
 
+add_action('admin_footer-post.php', 'mirrortalk_story_studio_admin_script');
+add_action('admin_footer-post-new.php', 'mirrortalk_story_studio_admin_script');
+function mirrortalk_story_studio_admin_script() {
+    ?>
+    <script>
+    (function () {
+        var search = document.getElementById('mt-story-episode-search');
+        var select = document.getElementById('mt-story-episode');
+        if (!search || !select) return;
+        var options = Array.prototype.map.call(select.options, function (option) {
+            return { value: option.value, text: option.text, selected: option.selected };
+        });
+        var latest = options.shift();
+        var selected = select.value;
+        function render() {
+            var query = search.value.trim().toLowerCase();
+            var current = select.value;
+            while (select.options.length) select.remove(0);
+            select.add(new Option(latest.text, latest.value));
+            options.forEach(function (option) {
+                var keep = !query || option.text.toLowerCase().indexOf(query) !== -1 || option.value === selected;
+                if (keep) select.add(new Option(option.text, option.value));
+            });
+            if (current) select.value = current;
+            if (!select.value) select.value = selected;
+        }
+        search.addEventListener('input', render);
+    })();
+    </script>
+    <?php
+}
+
 add_action('admin_head-post.php', 'mirrortalk_story_studio_admin_style');
 add_action('admin_head-post-new.php', 'mirrortalk_story_studio_admin_style');
 function mirrortalk_story_studio_admin_style() {
-    echo '<style>.mt-story-studio-admin{padding:8px 4px 4px}.mt-story-studio-admin>p:first-child{font-family:Georgia,serif;font-size:1.35rem;color:#35243a}.mt-story-studio-admin__readiness{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}.mt-story-studio-admin__readiness span{display:flex;min-height:54px;padding:10px;border:1px solid #d6cbd8;border-radius:10px;flex-direction:column;justify-content:center;background:#fff}.mt-story-studio-admin__readiness span.is-ready{border-color:#b7d5c0;background:#f4fbf6}.mt-story-studio-admin__readiness span.needs-attention{border-color:#e3c58b;background:#fffaf0}.mt-story-studio-admin__readiness strong{margin-bottom:3px;color:#54365d}.mt-story-studio-admin__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0}.mt-story-studio-admin fieldset{padding:16px;border:1px solid #d6cbd8;border-radius:12px;background:#fcf9fc}.mt-story-studio-admin legend{padding:0 6px;color:#54365d}.mt-story-studio-admin select,.mt-story-studio-admin input[type=url]{margin-top:6px}@media(max-width:782px){.mt-story-studio-admin__grid,.mt-story-studio-admin__readiness{grid-template-columns:1fr}}</style>';
+    echo '<style>.mt-story-studio-admin{padding:8px 4px 4px}.mt-story-studio-admin>p:first-child{font-family:Georgia,serif;font-size:1.35rem;color:#35243a}.mt-story-studio-admin__readiness{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}.mt-story-studio-admin__readiness span{display:flex;min-height:54px;padding:10px;border:1px solid #d6cbd8;border-radius:10px;flex-direction:column;justify-content:center;background:#fff}.mt-story-studio-admin__readiness span.is-ready{border-color:#b7d5c0;background:#f4fbf6}.mt-story-studio-admin__readiness span.needs-attention{border-color:#e3c58b;background:#fffaf0}.mt-story-studio-admin__readiness strong{margin-bottom:3px;color:#54365d}.mt-story-studio-admin__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0}.mt-story-studio-admin fieldset{padding:16px;border:1px solid #d6cbd8;border-radius:12px;background:#fcf9fc}.mt-story-studio-admin legend{padding:0 6px;color:#54365d}.mt-story-studio-admin select,.mt-story-studio-admin input[type=url]{margin-top:6px}.mt-story-studio-admin #mt-story-episode-search{margin:6px 0 10px}@media(max-width:782px){.mt-story-studio-admin__grid,.mt-story-studio-admin__readiness{grid-template-columns:1fr}}</style>';
 }
 
 function mirrortalk_story_studio_save($post_id, $post) {

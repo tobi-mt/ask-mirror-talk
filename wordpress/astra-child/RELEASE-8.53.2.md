@@ -140,3 +140,17 @@ reversible.
   full rule set on a visitor request. Rule add/delete round-trip verified.
 - 37 rendered title collisions remain review-only in the dashboard; they are
   distinct articles and are not auto-merged.
+
+## Studio and post-generator usability pass
+
+- Editorial Composer: archive-wide title search, public URL links, empty state, source
+  change guidance, character counters, accessible actions and mobile sticky controls.
+- Story Studio: full 542-episode inventory with search and audio dedupe, so older posts
+  resolve the correct episode. 492 unique episode audio URLs verified.
+- Growth Studio: archive search, duplicate-pair collapsing, safe copy feedback and a
+  responsive episode picker.
+- RSS Editorial Pipeline: pagination/search over all 542 records, cumulative stats,
+  active-run progress and formatted durations.
+- SEO studio: jump navigation, no duplicate connected-account setup forms, and guarded
+  disconnect/erase actions.
+- All studio pages have zero horizontal overflow at 390 px; 342 tests pass.

@@ -1,0 +1,87 @@
+from pathlib import Path
+
+
+THEME = Path(__file__).parents[1] / "wordpress" / "astra-child"
+
+
+def read(path):
+    return (THEME / path).read_text()
+
+
+def test_composer_has_archive_search_and_public_url_controls():
+    hardening = read("inc/production-hardening.php")
+    assert "posts_where" in hardening
+    assert "post_title LIKE %s" in hardening
+    assert "No content matches this search." in hardening
+    assert "Public URL" in hardening
+    assert "Search " in hardening
+    assert "mt-composer-admin" in hardening
+
+
+def test_composer_mobile_controls_stay_reachable():
+    hardening = read("inc/production-hardening.php")
+    assert "position: sticky" in hardening
+    assert "mt-composer-admin table td:last-child" in hardening
+    assert "mirror-talk-intelligence_page_mirror-talk-composer" in hardening
+    assert "flex-wrap: wrap" in hardening
+
+
+def test_story_studio_uses_the_full_episode_inventory_with_search():
+    story = read("inc/editorial-story-studio.php")
+    assert "mirrortalk_rss_ingestion_inventory" in story
+    assert "array_slice($episodes, 0, 600)" in story
+    assert "$seen_audio" in story
+    assert "Find an episode" in story
+    assert "mt-story-episode-search" in story
+    assert "add_action('admin_footer-post.php'" in story
+    assert "add_action('admin_footer-post-new.php'" in story
+
+
+def test_growth_studio_archive_search_dedupe_and_copy_feedback():
+    growth = read("inc/growth-studio.php")
+    assert "mirrortalk_growth_pick_episodes" in growth
+    assert "mirrortalk_growth_episode_similar" in growth
+    assert "episode_search" in growth
+    assert "Find an episode" in growth
+    assert "Copy %s" in growth
+    assert "setTimeout(function () { if (!settled) fallback(); }, 800)" in growth
+    assert "mt-growth-picker select" in growth
+
+
+def test_rss_admin_is_paginated_searchable_and_truthful():
+    rss = read("inc/rss-editorial-ingestion.php")
+    assert "Search episodes" in rss
+    assert "Showing %1$d–%2$d of %3$d inventory records." in rss
+    assert "$matched" in rss
+    assert "array($matched, __('Matched', 'astra-child'))" in rss
+    assert "Progress:" in rss
+    assert "This run:" in rss
+    assert "paginate_links" in rss
+    assert "Refresh status" in rss
+
+
+def test_seo_admin_hides_duplicate_setup_and_guards_disconnect():
+    hardening = read("inc/production-hardening.php")
+    assert "mt-admin-jump" in hardening
+    assert "Disconnect this search engine and erase its stored credentials?" in hardening
+    assert "Google Search Console" in hardening
+    assert "Bing Webmaster Tools" in hardening
+    assert "mt-seo-section-" in hardening
+    assert "Restore false-positive titles" in hardening
+    assert "Remove assignment" in hardening
+
+
+def test_listening_platform_fields_have_accessible_names():
+    hardening = read("inc/production-hardening.php")
+    assert "Platform name" in hardening
+    assert "Destination URL" in hardening
+    assert "Verification evidence" in hardening
+    assert "fieldLabels" in hardening
+
+
+def test_mobile_admin_tables_and_navigation_are_scoped():
+    hardening = read("inc/production-hardening.php")
+    assert 'body[class*="mirror-talk"] #wpbody-content table.widefat' in hardening
+    assert "overflow-x: auto" in hardening
+    assert "body.toplevel_page_mirror-talk-intelligence .mti-tabs" in hardening
+    assert "grid-template-columns: repeat(auto-fit, minmax(110px, 1fr))" in hardening

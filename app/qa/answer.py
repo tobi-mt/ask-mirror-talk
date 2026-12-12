@@ -360,6 +360,7 @@ def compose_answer(
     chunks: list[dict],
     citation_override: list[dict] = None,
     include_followups: bool = True,
+    context: list[dict] | None = None,
 ) -> dict:
     """
     Generate an intelligent answer using OpenAI GPT based on relevant chunks.
@@ -397,7 +398,7 @@ def compose_answer(
     if settings.answer_generation_provider == "openai":
         try:
             logger.info("Attempting intelligent answer generation with OpenAI...")
-            answer_text = _generate_intelligent_answer(question, ranked[:6])
+            answer_text = _generate_intelligent_answer(question, ranked[:6], context=context)
             logger.info("Successfully generated intelligent answer")
         except Exception as e:
             logger.error(f"OpenAI answer generation failed: {e}", exc_info=True)
@@ -944,7 +945,7 @@ def _extract_best_sentence_headline(answer: str) -> str:
     return ""
 
 
-def _generate_intelligent_answer(question: str, chunks: list[dict]) -> str:
+def _generate_intelligent_answer(question: str, chunks: list[dict], context: list[dict] | None = None) -> str:
     """
     Use OpenAI GPT to generate a well-structured, intelligent answer.
     """
@@ -972,6 +973,17 @@ def _generate_intelligent_answer(question: str, chunks: list[dict]) -> str:
 
     user_prompt = _build_user_prompt(question, context)
 
+    # Conversation history is untrusted but bounded by the API schema. It is
+    # inserted between the system policy and the grounded user prompt.
+    history = []
+    for turn in (context or [])[-8:]:
+        if not isinstance(turn, dict):
+            continue
+        role = str(turn.get("role", "")).strip().lower()
+        content = str(turn.get("content", "")).strip()
+        if role in {"user", "assistant"} and content:
+            history.append({"role": role, "content": content[:2000]})
+
     # Call OpenAI API with settings optimized for natural, human responses.
     # If the configured premium model is unavailable in an environment, retry
     # with stable quality models instead of exposing transcript fragments.
@@ -984,6 +996,7 @@ def _generate_intelligent_answer(question: str, chunks: list[dict]) -> str:
                 model=model,
                 messages=[
                     {"role": "system", "content": system_prompt},
+                    *history,
                     {"role": "user", "content": user_prompt}
                 ],
                 temperature=settings.answer_temperature,

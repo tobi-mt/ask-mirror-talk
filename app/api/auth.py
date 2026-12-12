@@ -9,11 +9,33 @@ from app.core.config import settings
 security = HTTPBasic()
 
 
+def _valid_ip(value: str) -> str:
+    try:
+        return str(ipaddress.ip_address((value or "").strip()))
+    except ValueError:
+        return ""
+
+
 def get_client_ip(request: Request) -> str:
-    """Return the real client IP, honouring X-Forwarded-For when present."""
+    """Return the visitor IP using the most trustworthy signal available.
+
+    WordPress can present a signed visitor address. When the shared secret is
+    configured and matches, that value wins. Otherwise fall back to the first
+    valid X-Forwarded-For hop (Railway's edge normally sets it) and finally the
+    direct socket address. Invalid values are never propagated into analytics.
+    """
+    proxy_secret = (settings.trusted_proxy_secret or "").strip()
+    if proxy_secret:
+        presented = request.headers.get("X-Mirror-Proxy-Secret", "")
+        if secrets.compare_digest(presented, proxy_secret):
+            signed_ip = _valid_ip(request.headers.get("X-Mirror-Visitor-IP", ""))
+            if signed_ip:
+                return signed_ip
     forwarded = request.headers.get("X-Forwarded-For")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        candidate = _valid_ip(forwarded.split(",")[0])
+        if candidate:
+            return candidate
     if request.client:
         return request.client.host
     return "unknown"

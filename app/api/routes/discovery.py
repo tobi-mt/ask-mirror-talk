@@ -261,18 +261,37 @@ def get_answer_archive(limit: int = 50, db: Session = Depends(get_db)):
         params["limit"] = max(1, min(limit, 100))
         rows = db.execute(
             text(f"""
-                SELECT
-                    question,
-                    COUNT(*) AS asked_count,
-                    MAX(answer) AS answer,
-                    MAX(created_at) AS last_asked
-                FROM qa_logs
-                WHERE LOWER(TRIM(question)) IN ({approved_clause})
-                  AND answer IS NOT NULL
-                  AND LENGTH(answer) > 100
-                GROUP BY question
-                HAVING COUNT(*) >= 1
-                ORDER BY COUNT(*) DESC, MAX(created_at) DESC
+                WITH approved AS (
+                    SELECT LOWER(TRIM(question)) AS qkey
+                    FROM qa_logs
+                    WHERE LOWER(TRIM(question)) IN ({approved_clause})
+                      AND answer IS NOT NULL
+                      AND LENGTH(answer) > 100
+                    GROUP BY LOWER(TRIM(question))
+                ),
+                latest AS (
+                    SELECT DISTINCT ON (LOWER(TRIM(question)))
+                        question,
+                        answer,
+                        created_at
+                    FROM qa_logs
+                    WHERE LOWER(TRIM(question)) IN ({approved_clause})
+                      AND answer IS NOT NULL
+                      AND LENGTH(answer) > 100
+                    ORDER BY LOWER(TRIM(question)), created_at DESC, id DESC
+                ),
+                counts AS (
+                    SELECT LOWER(TRIM(question)) AS qkey, COUNT(*) AS asked_count
+                    FROM qa_logs
+                    WHERE LOWER(TRIM(question)) IN ({approved_clause})
+                      AND answer IS NOT NULL
+                      AND LENGTH(answer) > 100
+                    GROUP BY LOWER(TRIM(question))
+                )
+                SELECT latest.question, counts.asked_count, latest.answer, latest.created_at
+                FROM latest
+                INNER JOIN counts ON counts.qkey = LOWER(TRIM(latest.question))
+                ORDER BY counts.asked_count DESC, latest.created_at DESC
                 LIMIT :limit
             """),
             params,

@@ -53,10 +53,17 @@ def _fetch_origin_cohort_metrics(db: Session, cutoff: datetime):
                     2
                 ) AS weak_match_pct,
                 COUNT(DISTINCT q.user_ip) AS unique_users,
-                COUNT(DISTINCT COALESCE(NULLIF(pe.device_id, ''), q.user_ip)) AS unique_devices
+                COUNT(DISTINCT COALESCE(
+                    NULLIF((
+                        SELECT pe.device_id FROM product_events pe
+                        WHERE pe.qa_log_id = q.id AND pe.device_id IS NOT NULL AND pe.device_id <> ''
+                        ORDER BY pe.created_at ASC, pe.id ASC
+                        LIMIT 1
+                    ), ''),
+                    q.user_ip
+                )) AS unique_devices
             FROM qa_logs q
             LEFT JOIN origin_events oe ON oe.qa_log_id = q.id
-            LEFT JOIN product_events pe ON pe.qa_log_id = q.id
             WHERE q.created_at >= :cutoff
               AND COALESCE(q.user_ip, '') != :internal_user_ip
             GROUP BY COALESCE(oe.origin, 'typed_or_unknown')

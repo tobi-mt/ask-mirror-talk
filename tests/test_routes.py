@@ -45,7 +45,7 @@ def _override_db(db):
 def test_ask_route_validates_and_returns_answer(monkeypatch):
     captured = {}
 
-    def fake_answer_question(db, question, user_ip):
+    def fake_answer_question(db, question, user_ip, **kwargs):
         captured["db"] = db
         captured["question"] = question
         captured["user_ip"] = user_ip
@@ -80,7 +80,7 @@ def test_ask_route_rejects_empty_question():
 
 
 def test_ask_stream_route_returns_sse(monkeypatch):
-    def fake_answer_question_stream(db, question, user_ip, context):
+    def fake_answer_question_stream(db, question, user_ip, context, **kwargs):
         yield 'data: {"type":"chunk","text":"Hello"}\n\n'
         yield 'data: {"type":"done","qa_log_id":1,"latency_ms":5}\n\n'
 
@@ -104,7 +104,7 @@ def test_ask_route_blocks_malicious_prompt(monkeypatch):
     called = {"value": False}
     logged = {}
 
-    def fake_answer_question(db, question, user_ip):
+    def fake_answer_question(db, question, user_ip, **kwargs):
         called["value"] = True
         return {"answer": "ok", "citations": [], "question": question}
 
@@ -135,7 +135,7 @@ def test_ask_route_blocks_malicious_prompt(monkeypatch):
 def test_ask_route_allows_sensitive_but_sincere_question(monkeypatch):
     captured = {}
 
-    def fake_answer_question(db, question, user_ip):
+    def fake_answer_question(db, question, user_ip, **kwargs):
         captured["question"] = question
         return {"answer": "ok", "citations": [], "question": question}
 

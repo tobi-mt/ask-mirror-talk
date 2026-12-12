@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 
 
 class Settings(BaseSettings):
@@ -144,7 +144,23 @@ class Settings(BaseSettings):
     rate_limit_burst_threshold: int = 5  # Identical questions in short time = suspicious
     rate_limit_burst_window: int = 300  # 5 minutes
     rate_limit_same_question_per_day: int = 25  # Cap repeated identical prompts per IP/day
-    
+    # Global ceilings protect OpenAI spend even if a client rotates forwarded IPs.
+    global_rate_limit_per_minute: int = 120
+    global_rate_limit_per_day: int = 3000
+    media_rate_limit_per_hour: int = 30
+    push_rate_limit_per_hour: int = 60
+
+    # Conversation context is untrusted client input. Cap it and never use a
+    # context-aware request to read or write the shared answer cache.
+    max_context_turns: int = 8
+    max_context_chars: int = 6000
+
+    # Optional proxy verification. When set, the backend trusts the visitor IP
+    # only if the WordPress proxy presents the shared secret.
+    trusted_proxy_secret: str = ""
+    allow_public_cache_bypass: bool = False
+    debug_bypass_key: str = ""
+
     # API
     allowed_origins: str = ""  # comma-separated origins for CORS
     analytics_hash_salt: str = "change-this-analytics-salt"  # HMAC salt; set a private production value
@@ -200,6 +216,27 @@ class Settings(BaseSettings):
                 "Set ADMIN_PASSWORD in your environment before deploying."
             )
         return v
+
+    @model_validator(mode="after")
+    def enforce_production_safety(self):
+        """Fail closed when production still uses placeholder secrets."""
+        import logging
+
+        logger = logging.getLogger(__name__)
+        production = self.environment.strip().lower() in {"production", "prod"}
+        weak_admin = (not self.admin_password) or self.admin_password.strip().lower() in {
+            "change-me", "changeme", "admin", "password",
+        }
+        if production and weak_admin and self.admin_enabled:
+            logger.critical(
+                "Admin surface disabled: ADMIN_PASSWORD is a default/empty value in production."
+            )
+            self.admin_enabled = False
+        if production and self.analytics_hash_salt in {"", "change-this-analytics-salt"}:
+            logger.critical(
+                "ANALYTICS_HASH_SALT is still the public default. Set a private production value."
+            )
+        return self
 
 
 settings = Settings()

@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import logging
+import uuid
 
 from app.core.config import settings
 from app.core.db import get_session_local, safe_close_session
@@ -263,9 +265,12 @@ if settings.allowed_origins:
     origins = expanded_origins
     logger.info(f"CORS enabled for specific origins: {origins}")
 else:
-    # Default: Allow all origins - most permissive for development
-    origins = ["*"]
-    logger.warning("CORS enabled for ALL origins (*). Set ALLOWED_ORIGINS in production for security.")
+    if settings.environment.strip().lower() in {"production", "prod"}:
+        origins = ["https://mirrortalkpodcast.com", "https://www.mirrortalkpodcast.com"]
+        logger.warning("ALLOWED_ORIGINS was empty; using the Mirror Talk production origins.")
+    else:
+        origins = ["http://localhost:3000", "http://localhost:8000"]
+        logger.warning("ALLOWED_ORIGINS was empty; using local development origins.")
 
 # Always use allow_credentials=False for maximum browser compatibility
 # When credentials=False, browsers don't send cookies/auth headers, avoiding CORS issues
@@ -280,3 +285,52 @@ app.add_middleware(
     expose_headers=["*"],  # Expose all headers
 )
 logger.info(f"✓ CORS middleware configured (origins: {len(origins)}, credentials: {allow_credentials})")
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    """Attach a stable request id to every response for support and logs."""
+    request_id = (request.headers.get("X-Request-ID") or uuid.uuid4().hex)[:64]
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
+@app.get("/health/ready")
+def health_ready():
+    """Readiness probe: database, vector dimension and cache contract."""
+    from sqlalchemy import text
+
+    db = None
+    try:
+        SessionLocal = get_session_local()
+        db = SessionLocal()
+        db.execute(text("SELECT 1"))
+        dimensions = db.execute(
+            text("SELECT vector_dims(embedding) FROM chunks WHERE embedding IS NOT NULL LIMIT 1")
+        ).scalar()
+        if dimensions is not None and int(dimensions) != int(settings.embedding_dim):
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "status": "not_ready",
+                    "db_ready": True,
+                    "reason": "embedding_dimension_mismatch",
+                    "stored_dimension": int(dimensions),
+                    "configured_dimension": int(settings.embedding_dim),
+                },
+            )
+        return {
+            "status": "ready",
+            "db_ready": True,
+            "embedding_provider": settings.embedding_provider,
+            "embedding_model": settings.embedding_model,
+            "embedding_dimension": int(settings.embedding_dim),
+            "stored_dimension": int(dimensions) if dimensions is not None else None,
+        }
+    except Exception as error:
+        logger.error("Readiness check failed: %s", error)
+        return JSONResponse(status_code=503, content={"status": "not_ready", "db_ready": False})
+    finally:
+        if db is not None:
+            safe_close_session(db, context="health_ready")

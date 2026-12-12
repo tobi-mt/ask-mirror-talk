@@ -33,7 +33,12 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           RSS_URL: ${{ secrets.RSS_URL }}
           MAX_EPISODES_PER_RUN: 10
-          EMBEDDING_PROVIDER: local
+          # Must match the production query embedding space. The previous
+          # hard-coded local hash provider silently created unretrievable
+          # vectors whenever production used OpenAI embeddings.
+          EMBEDDING_PROVIDER: ${{ vars.EMBEDDING_PROVIDER || 'openai' }}
+          EMBEDDING_MODEL: ${{ vars.EMBEDDING_MODEL || 'text-embedding-3-small' }}
+          EMBEDDING_DIM: ${{ vars.EMBEDDING_DIM || '384' }}
           WHISPER_MODEL: base
           TRANSCRIPTION_PROVIDER: openai
           PYTHONPATH: ${{ github.workspace }}

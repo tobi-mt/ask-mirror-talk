@@ -3,9 +3,13 @@ import io
 import logging
 import math
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+
+from app.api.auth import get_client_ip
+from app.api.rate_limit import enforce_action_rate_limit
+from app.core.config import settings
 
 try:
     from PIL import Image, ImageDraw, ImageEnhance
@@ -23,15 +27,27 @@ class AnimatedGifRequest(BaseModel):
     image_data_url: str = Field(..., min_length=32)
     width: int = Field(default=720, ge=240, le=1080)
     height: int = Field(default=900, ge=240, le=1350)
-    frame_count: int = Field(default=24, ge=8, le=48)
+    frame_count: int = Field(default=24, ge=8, le=24)
     duration_ms: int = Field(default=4200, ge=1000, le=12000)
+
+
+MAX_DATA_URL_CHARS = 8_000_000
+MAX_SOURCE_PIXELS = 2400 * 2400
 
 
 def _decode_data_url(data_url: str) -> bytes:
     if not data_url.startswith('data:image/') or ',' not in data_url:
         raise ValueError('Expected an image data URL')
+    if len(data_url) > MAX_DATA_URL_CHARS:
+        raise ValueError('Image payload is too large')
     _, encoded = data_url.split(',', 1)
-    return base64.b64decode(encoded)
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except Exception as exc:
+        raise ValueError('Invalid image encoding') from exc
+    if len(raw) > MAX_DATA_URL_CHARS * 3 // 4:
+        raise ValueError('Image payload is too large')
+    return raw
 
 
 def _resize_cover(image: Image.Image, target_width: int, target_height: int) -> Image.Image:
@@ -150,12 +166,20 @@ def _encode_h264_mp4(frames: list[Image.Image], fps: int) -> io.BytesIO:
 
 
 @router.post('/api/share/animated-gif')
-def build_animated_gif(payload: AnimatedGifRequest):
+def build_animated_gif(payload: AnimatedGifRequest, request: Request):
     if not _MEDIA_LIBS_AVAILABLE:
         raise HTTPException(status_code=503, detail='Animated export is not available on this server')
+    enforce_action_rate_limit(
+        f"media:{get_client_ip(request)}",
+        settings.media_rate_limit_per_hour,
+        3600,
+        "Media export",
+    )
     try:
         raw_image = _decode_data_url(payload.image_data_url)
         with Image.open(io.BytesIO(raw_image)) as source_image:
+            if source_image.width * source_image.height > MAX_SOURCE_PIXELS:
+                raise ValueError('Source image dimensions are too large')
             base_image = source_image.convert('RGBA')
             fitted = _resize_cover(base_image, payload.width, payload.height)
             frames = _build_frames(fitted, payload.frame_count)
@@ -188,12 +212,20 @@ def build_animated_gif(payload: AnimatedGifRequest):
 
 
 @router.post('/api/share/animated-mp4')
-def build_animated_mp4(payload: AnimatedGifRequest):
+def build_animated_mp4(payload: AnimatedGifRequest, request: Request):
     if not _MEDIA_LIBS_AVAILABLE:
         raise HTTPException(status_code=503, detail='Animated export is not available on this server')
+    enforce_action_rate_limit(
+        f"media:{get_client_ip(request)}",
+        settings.media_rate_limit_per_hour,
+        3600,
+        "Media export",
+    )
     try:
         raw_image = _decode_data_url(payload.image_data_url)
         with Image.open(io.BytesIO(raw_image)) as source_image:
+            if source_image.width * source_image.height > MAX_SOURCE_PIXELS:
+                raise ValueError('Source image dimensions are too large')
             base_image = source_image.convert('RGBA')
             fitted = _resize_cover(base_image, payload.width, payload.height)
             rgb_frames = _build_frames_rgb(fitted, payload.frame_count)

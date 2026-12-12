@@ -99,6 +99,7 @@ def _generate_answer_with_quality_checks(
     chunks: list[dict],
     citation_override: list[dict] = None,
     max_retries: int = 2,
+    context: list[dict] | None = None,
 ) -> dict:
     """
     Generate answer with quality validation and retry logic.
@@ -133,7 +134,8 @@ def _generate_answer_with_quality_checks(
                 question,
                 chunks,
                 citation_override=citation_override,
-                include_followups=False  # Add later to avoid regenerating
+                include_followups=False,  # Add later to avoid regenerating
+                context=context,
             )
             
             # Skip quality check for fallback answers
@@ -334,6 +336,7 @@ def answer_question(
     use_smart_citations: bool = True,
     log_interaction: bool = True,
     bypass_cache: bool = False,
+    context: list[dict] | None = None,
 ):
     """
     Answer a user's question with intelligent episode selection.
@@ -353,7 +356,8 @@ def answer_question(
     logging_started_at = None
     cache = get_answer_cache()
     norm_q = normalize_question(question)
-    if not bypass_cache:
+    cache_allowed = not bypass_cache and not context
+    if cache_allowed:
         exact_cached_response = cache.get_exact(norm_q)
         if exact_cached_response:
             exact_cached_response = _ensure_answer_status_fields(exact_cached_response)
@@ -399,7 +403,7 @@ def answer_question(
     query_embedding = embed_text(retrieval_query)
     embed_ms = int((time.perf_counter() - embed_started_at) * 1000)
 
-    if not bypass_cache:
+    if cache_allowed:
         # Check cache for near-identical questions (normalize for better matching)
         cached_response = cache.get(norm_q, query_embedding)
         if cached_response:
@@ -604,7 +608,8 @@ def answer_question(
         question,
         chunk_payloads,
         citation_override=citation_payloads if use_smart_citations else None,
-        max_retries=2
+        max_retries=2,
+        context=context,
     )
     
     answer_ms = int((time.perf_counter() - answer_started_at) * 1000)
@@ -733,7 +738,9 @@ def answer_question(
     if response.get("fallback_reason"):
         result["fallback_reason"] = response["fallback_reason"]
     
-    if _is_degraded_cached_answer(result):
+    if not cache_allowed:
+        logger.info("Skipping cache PUT for context-aware request to '%.80s'", question)
+    elif _is_degraded_cached_answer(result):
         logger.info("Skipping cache PUT for degraded answer to '%.80s'", question)
     elif _is_incomplete_answer(result.get("answer", "")):
         logger.warning("Skipping cache PUT for incomplete answer to '%.80s' (answer ends: '...%.50s')",
@@ -781,7 +788,8 @@ def answer_question_stream(
     # Check cache first (normalize for better matching)
     cache = get_answer_cache()
     norm_q = normalize_question(question)
-    exact_cached_response = cache.get_exact(norm_q) if not bypass_cache else None
+    cache_allowed = not bypass_cache and not context
+    exact_cached_response = cache.get_exact(norm_q) if cache_allowed else None
     if exact_cached_response:
         exact_cached_response = _ensure_answer_status_fields(exact_cached_response)
         if _is_degraded_cached_answer(exact_cached_response):
@@ -824,7 +832,7 @@ def answer_question_stream(
     query_embedding = embed_text(retrieval_query)
     embed_ms = int((time.perf_counter() - embed_started_at) * 1000)
 
-    cached_response = cache.get(norm_q, query_embedding) if not bypass_cache else None
+    cached_response = cache.get(norm_q, query_embedding) if cache_allowed else None
     if cached_response:
         cached_response = _ensure_answer_status_fields(cached_response)
         if _is_degraded_cached_answer(cached_response):
@@ -1116,6 +1124,7 @@ def answer_question_stream(
         logger.warning("Skipping cache PUT for incomplete streaming answer to '%.80s' (answer ends: '...%.50s')",
                       question, full_answer[-50:] if full_answer else "")
     else:
-        cache.put(norm_q, query_embedding, cache_payload)
+        if cache_allowed:
+            cache.put(norm_q, query_embedding, cache_payload)
 
     gc.collect()

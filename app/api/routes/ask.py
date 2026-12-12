@@ -1,8 +1,9 @@
 import re
+import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_client_ip
@@ -24,6 +25,40 @@ _PLACEHOLDER_PATTERNS = (
 class AskRequest(BaseModel):
     question: str
     context: list[dict] | None = None
+
+    @field_validator("context")
+    @classmethod
+    def validate_context(cls, value):
+        """Treat conversation history as untrusted, bounded client input."""
+        if not value:
+            return []
+        turns = []
+        total_chars = 0
+        for turn in value[-max(1, settings.max_context_turns):]:
+            if not isinstance(turn, dict):
+                continue
+            role = str(turn.get("role", "")).strip().lower()
+            if role not in {"user", "assistant"}:
+                continue
+            content = str(turn.get("content", "")).strip()[:2000]
+            if not content:
+                continue
+            total_chars += len(content)
+            if total_chars > settings.max_context_chars:
+                break
+            turns.append({"role": role, "content": content})
+        return turns
+
+
+def _cache_bypass_allowed(request: Request, requested: bool) -> bool:
+    """Never let an anonymous caller force paid regeneration."""
+    if not requested or not settings.allow_public_cache_bypass:
+        return False
+    expected = (settings.debug_bypass_key or "").strip()
+    if not expected:
+        return False
+    presented = request.headers.get("X-Mirror-Debug-Key", "")
+    return secrets.compare_digest(presented, expected)
 
 
 def _normalize_incoming_question(raw_question: str) -> str:
@@ -74,9 +109,14 @@ def ask(
 
     from app.qa.service import answer_question
 
-    if bypass_cache:
-        return answer_question(db, question, user_ip=ip, bypass_cache=True)
-    return answer_question(db, question, user_ip=ip)
+    allow_bypass = _cache_bypass_allowed(request, bypass_cache)
+    return answer_question(
+        db,
+        question,
+        user_ip=ip,
+        context=payload.context or [],
+        bypass_cache=allow_bypass,
+    )
 
 
 @router.post("/ask/stream")
@@ -104,10 +144,13 @@ def ask_stream(
 
     from app.qa.service import answer_question_stream
 
-    stream = (
-        answer_question_stream(db, question, user_ip=ip, context=payload.context or [], bypass_cache=True)
-        if bypass_cache
-        else answer_question_stream(db, question, user_ip=ip, context=payload.context or [])
+    allow_bypass = _cache_bypass_allowed(request, bypass_cache)
+    stream = answer_question_stream(
+        db,
+        question,
+        user_ip=ip,
+        context=payload.context or [],
+        bypass_cache=allow_bypass,
     )
 
     return StreamingResponse(

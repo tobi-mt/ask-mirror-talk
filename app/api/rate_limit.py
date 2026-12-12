@@ -9,11 +9,50 @@ _rate_limit_bucket: dict[str, list[float]] = {}
 _daily_limit_bucket: dict[str, list[float]] = {}
 _question_burst_tracker: dict[str, dict[str, list[float]]] = {}  # {ip: {question_hash: [timestamps]}}
 _question_daily_tracker: dict[str, dict[str, list[float]]] = {}  # {ip: {question_hash: [timestamps]}}
+_global_minute_bucket: list[float] = []
+_global_daily_bucket: list[float] = []
+_action_buckets: dict[str, list[float]] = {}
+
+
+def _enforce_global_budget(now: float):
+    """Bound total spend even if a client rotates forwarded addresses."""
+    global _global_minute_bucket, _global_daily_bucket
+    _global_minute_bucket = [ts for ts in _global_minute_bucket if now - ts < 60]
+    _global_daily_bucket = [ts for ts in _global_daily_bucket if now - ts < 86400]
+    if len(_global_minute_bucket) >= settings.global_rate_limit_per_minute:
+        raise HTTPException(
+            status_code=429,
+            detail="The service is handling a high volume right now. Please try again in a minute.",
+            headers={"Retry-After": "60"},
+        )
+    if len(_global_daily_bucket) >= settings.global_rate_limit_per_day:
+        raise HTTPException(
+            status_code=429,
+            detail="The daily service budget has been reached. Please try again tomorrow.",
+            headers={"Retry-After": "3600"},
+        )
+    _global_minute_bucket.append(now)
+    _global_daily_bucket.append(now)
+
+
+def enforce_action_rate_limit(key: str, limit: int, window_seconds: int, label: str = "Request"):
+    """Apply a bounded per-identity limit to expensive non-ask endpoints."""
+    now = time.time()
+    bucket = [ts for ts in _action_buckets.get(key, []) if now - ts < window_seconds]
+    if len(bucket) >= max(1, int(limit)):
+        raise HTTPException(
+            status_code=429,
+            detail=f"{label} limit reached. Please try again later.",
+            headers={"Retry-After": str(int(window_seconds))},
+        )
+    bucket.append(now)
+    _action_buckets[key] = bucket
 
 
 def enforce_rate_limit(ip: str, question: str | None = None):
     """Enforce rate limits with bot/burst detection."""
     now = time.time()
+    _enforce_global_budget(now)
     
     # Per-minute limit (prevents rapid bursts)
     minute_window = 60
@@ -106,3 +145,6 @@ def clear_rate_limits():
     _daily_limit_bucket.clear()
     _question_burst_tracker.clear()
     _question_daily_tracker.clear()
+    _global_minute_bucket.clear()
+    _global_daily_bucket.clear()
+    _action_buckets.clear()

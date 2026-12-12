@@ -3,11 +3,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBasicCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.auth import admin_auth, get_client_ip, security
+from app.api.rate_limit import enforce_action_rate_limit
 from app.core.config import settings
 from app.core.db import get_db
 from app.notifications.subscription_health import (
@@ -33,7 +34,7 @@ def _sanitize_timezone(raw_timezone: str | None) -> str:
 
 
 class PushSubscriptionRequest(BaseModel):
-    endpoint: str
+    endpoint: str = Field(..., min_length=8, max_length=2000)
     keys: dict
     notify_qotd: bool = True
     notify_new_episodes: bool = True
@@ -54,7 +55,7 @@ class PushHeartbeatRequest(BaseModel):
 
 
 class PushRecoveryRequest(BaseModel):
-    endpoint: str
+    endpoint: str = Field(..., min_length=8, max_length=2000)
     keys: dict
     timezone: str = "UTC"
     preferred_qotd_hour: int = 8
@@ -78,10 +79,19 @@ def push_subscribe(
     if not settings.vapid_public_key:
         raise HTTPException(status_code=503, detail="Push notifications not configured")
 
+    client_ip = get_client_ip(request)
+    enforce_action_rate_limit(
+        f"push:{client_ip}",
+        settings.push_rate_limit_per_hour,
+        3600,
+        "Push subscription",
+    )
+    if not payload.endpoint.startswith("https://") or len(payload.endpoint) > 2000:
+        raise HTTPException(status_code=400, detail="Invalid push endpoint")
     ensure_push_subscription_health_schema(db)
 
-    p256dh = payload.keys.get("p256dh", "")
-    auth = payload.keys.get("auth", "")
+    p256dh = str(payload.keys.get("p256dh", ""))[:500]
+    auth = str(payload.keys.get("auth", ""))[:500]
     if not p256dh or not auth:
         raise HTTPException(status_code=400, detail="Missing p256dh or auth key")
 

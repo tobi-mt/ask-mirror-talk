@@ -66,3 +66,12 @@ def test_header_logo_requests_a_small_source():
 def test_legacy_enhanced_css_is_not_enqueued():
     ask = (THEME / "ask-mirror-talk.php").read_text()
     assert "wp_enqueue_style(\n        'ask-mirror-talk-enhanced'" not in ask
+
+
+def test_fixed_player_does_not_cover_footer_or_ask_surface():
+    css = (THEME / "mirror-talk-site.css").read_text()
+    listen = (THEME / "inc" / "listen-and-connect.php").read_text()
+    assert "padding-bottom: clamp(128px, 10vw, 140px)" in css
+    assert "@media (max-width: 900px)" in css
+    assert "text-shadow: 0 2px 18px rgba(0,0,0,.55)" in css
+    assert "is_page('ask-mirror-talk')" in listen

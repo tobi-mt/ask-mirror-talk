@@ -2396,3 +2396,15 @@ body:has(.mt-topic-hub) .site-content > .ast-container > h1:first-child { displa
 .mt-empty p{margin:0;color:#c9bfb4}
 .mt-empty .mt-button,.mt-empty a{margin-top:18px}
 @media print{.mt-site-header,.mt-site-footer,.mt-player-dock,.mt-listen-companion,.mt-consent,.mt-living-question{display:none!important}body{background:#fff!important;color:#111!important}.mt-reading__body a[href]::after{content:" (" attr(href) ")";font-size:.8em;word-break:break-all}}
+
+
+/* Keep fixed player/dock controls clear of the footer and strengthen card contrast on narrow screens. */
+.mt-site-footer { padding-bottom: clamp(128px, 10vw, 140px); }
+@media (max-width: 900px) {
+  .mt-feature__slide {
+    background-image:
+      linear-gradient(180deg, rgba(12,9,15,.55), rgba(12,9,15,.84) 40%, rgba(12,9,15,.985)),
+      var(--mt-slide-image);
+  }
+  .mt-feature__content h3 { text-shadow: 0 2px 18px rgba(0,0,0,.55); }
+}

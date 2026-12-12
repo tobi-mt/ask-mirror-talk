@@ -463,9 +463,11 @@ def test_intelligent_slider_is_adaptive_accessible_and_privacy_first():
     script = (THEME_DIR / "mirror-talk-site.js").read_text()
     template = (THEME_DIR / "page-templates" / "mirror-talk-home.php").read_text()
 
-    assert "data-mt-slider-toggle" not in template
-    assert "data-mt-slider-prev" not in template
-    assert "data-mt-slider-next" not in template
+    assert "data-mt-slider-toggle" in template
+    assert "data-mt-slider-prev" in template
+    assert "data-mt-slider-next" in template
+    assert "data-mt-slider-current" in template
+    assert "syncToggle" in script
     assert "data-mt-slider-progress" in template
     assert "data-mt-topic-link" in template
     assert "mt_preferences_v1" in script

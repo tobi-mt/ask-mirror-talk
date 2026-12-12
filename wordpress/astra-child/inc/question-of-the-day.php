@@ -22,29 +22,35 @@ function mirrortalk_qotd_fallbacks() {
     );
 }
 
+function mirrortalk_qotd_fetch_api() {
+    $response = wp_remote_get(
+        'https://ask-mirror-talk-production.up.railway.app/api/question-of-the-day',
+        array('timeout' => 2, 'redirection' => 1, 'headers' => array('Accept' => 'application/json'))
+    );
+    if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) return null;
+    $payload = json_decode((string) wp_remote_retrieve_body($response), true);
+    $question = sanitize_text_field((string) ($payload['question'] ?? ''));
+    if ($question === '') return null;
+    return array(
+        'question' => wp_html_excerpt($question, 500, ''),
+        'theme' => wp_html_excerpt(sanitize_text_field((string) ($payload['theme'] ?? '')), 80, ''),
+        'date' => sanitize_text_field((string) ($payload['date'] ?? gmdate('Y-m-d'))),
+        'source' => 'api',
+    );
+}
+
 function mirrortalk_get_question_of_the_day() {
     $utc_date = gmdate('Y-m-d');
     $cache_key = 'mirrortalk_qotd_' . str_replace('-', '', $utc_date);
     $cached = get_transient($cache_key);
     if (is_array($cached) && !empty($cached['question'])) return $cached;
 
-    $response = wp_remote_get(
-        'https://ask-mirror-talk-production.up.railway.app/api/question-of-the-day',
-        array('timeout' => 2, 'redirection' => 1, 'headers' => array('Accept' => 'application/json'))
-    );
-    if (!is_wp_error($response) && wp_remote_retrieve_response_code($response) === 200) {
-        $payload = json_decode((string) wp_remote_retrieve_body($response), true);
-        $question = sanitize_text_field((string) ($payload['question'] ?? ''));
-        $theme = sanitize_text_field((string) ($payload['theme'] ?? ''));
-        if ($question !== '') {
-            $result = array(
-                'question' => wp_html_excerpt($question, 500, ''),
-                'theme' => wp_html_excerpt($theme, 80, ''),
-                'date' => sanitize_text_field((string) ($payload['date'] ?? $utc_date)),
-                'source' => 'api',
-            );
-            set_transient($cache_key, $result, DAY_IN_SECONDS + 2 * HOUR_IN_SECONDS);
-            return $result;
+    // Never block a visitor on a remote API call. Render a deterministic
+    // fallback immediately and refresh the real question in the background.
+    if (!get_transient('mirrortalk_qotd_refresh_lock')) {
+        set_transient('mirrortalk_qotd_refresh_lock', 1, 5 * MINUTE_IN_SECONDS);
+        if (!wp_next_scheduled('mirrortalk_refresh_qotd')) {
+            wp_schedule_single_event(time() + 5, 'mirrortalk_refresh_qotd');
         }
     }
 
@@ -52,9 +58,18 @@ function mirrortalk_get_question_of_the_day() {
     $fallback = $fallbacks[((int) gmdate('z')) % count($fallbacks)];
     $fallback['date'] = $utc_date;
     $fallback['source'] = 'fallback';
-    set_transient($cache_key, $fallback, 30 * MINUTE_IN_SECONDS);
+    set_transient($cache_key, $fallback, 5 * MINUTE_IN_SECONDS);
     return $fallback;
 }
+
+add_action('mirrortalk_refresh_qotd', function () {
+    $result = mirrortalk_qotd_fetch_api();
+    if ($result) {
+        $key = 'mirrortalk_qotd_' . str_replace('-', '', $result['date']);
+        set_transient($key, $result, DAY_IN_SECONDS + 2 * HOUR_IN_SECONDS);
+    }
+    delete_transient('mirrortalk_qotd_refresh_lock');
+});
 
 function mirrortalk_qotd_answer_url($question) {
     return add_query_arg(
@@ -114,6 +129,7 @@ function mirrortalk_qotd_content_is_eligible($post_id) {
     return !in_array($slug, array(
         'ask-mirror-talk', 'insights', 'contact', 'join-us', 'privacy-policy',
         'editorial-standards', 'corrections', 'listen', 'listen-connect',
+        'podcast-episodes', 'feed-the-children', 'confessions-book',
     ), true);
 }
 

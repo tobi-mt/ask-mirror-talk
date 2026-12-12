@@ -672,6 +672,13 @@
     } catch (e) {}
   }
 
+  function publishQALogId(id) {
+    window._amtLastQALogId = id || null;
+    try {
+      window.dispatchEvent(new CustomEvent('mt:qa-log-id', { detail: { id: id || null } }));
+    } catch (e) {}
+  }
+
   function loadActivationChecklistState() {
     const defaults = {
       askedFirstQuestion: false,
@@ -2581,7 +2588,7 @@
 
           if (event.type === 'done') {
             // Expose qa_log_id for analytics addon
-            window._amtLastQALogId = event.qa_log_id;
+            publishQALogId(event.qa_log_id);
 
             // Completion event carries qa_log_id for reliable event-to-answer linkage.
             emitProductEvent('question_answered', {
@@ -4834,7 +4841,7 @@
         }
         const data = result.data;
         if (!data.answer) throw new Error("No answer received from the service.");
-        window._amtLastQALogId = data.qa_log_id || null;
+        publishQALogId(data.qa_log_id || null);
         emitProductEvent('question_answered', {
           qa_log_id: data.qa_log_id,
           origin: pendingQuestionOrigin,

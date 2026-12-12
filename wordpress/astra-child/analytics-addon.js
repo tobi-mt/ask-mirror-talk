@@ -109,11 +109,9 @@
 
         console.log('✅ Ask Mirror Talk optional analytics enabled');
         
-        // Intercept fetch calls to capture qa_log_id from non-streaming responses
-        interceptFetch();
-        
-        // Watch for qa_log_id from SSE streaming (set on window by main widget)
-        watchForStreamingQALogId();
+        // The main widget publishes qa_log_id as an event after both the
+        // streaming and non-streaming paths complete. No polling is needed.
+        listenForQALogId();
         
         // Watch for citation links being added to the DOM
         observeDOM();
@@ -145,71 +143,19 @@
         }
     }
     
-    /**
-     * Poll for window._amtLastQALogId which is set by the main widget
-     * after an SSE streaming answer completes (the "done" event).
-     * This is the PRIMARY path — SSE is the default answer flow.
-     */
-    function watchForStreamingQALogId() {
-        let lastSeen = null;
-        
-        // Use a MutationObserver on the output element to detect when streaming ends
-        // (citations appear after the answer is done streaming)
-        const checkGlobal = () => {
-            const globalId = window._amtLastQALogId;
-            if (globalId && globalId !== lastSeen) {
-                lastSeen = globalId;
-                currentQALogId = globalId;
-                console.log('✅ QA Session ID captured from SSE stream:', currentQALogId);
-                
-                // Citations are rendered by the main widget; add tracking after a short delay
-                setTimeout(() => {
-                    addCitationTracking();
-                    addFeedbackButtons();
-                }, 500);
-            }
+    function listenForQALogId() {
+        const capture = (id) => {
+            if (!id || id === currentQALogId) return;
+            currentQALogId = id;
+            setTimeout(() => {
+                addCitationTracking();
+                addFeedbackButtons();
+            }, 300);
         };
-        
-        // Poll every 500ms — lightweight and reliable
-        setInterval(checkGlobal, 500);
+        window.addEventListener('mt:qa-log-id', (event) => capture(event.detail && event.detail.id));
+        if (window._amtLastQALogId) capture(window._amtLastQALogId);
     }
-    
-    // Store the qa_log_id when a non-streaming question is answered
-    function interceptFetch() {
-        window.fetch = function(...args) {
-            return originalFetch(...args).then(response => {
-                const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
-                
-                // Only intercept non-streaming /ask or WordPress AJAX calls (not /ask/stream)
-                const isNonStreamingAsk = (url.includes('/ask') && !url.includes('/ask/stream')) || 
-                    (url.includes('admin-ajax.php') && args[1]?.body && 
-                     typeof args[1].body === 'string' && args[1].body.includes('ask_mirror_talk'));
-                
-                if (isNonStreamingAsk) {
-                    // Clone so the original consumer isn't affected
-                    const clonedResponse = response.clone();
-                    clonedResponse.json().then(data => {
-                        // Handle WordPress AJAX wrapper: {success: true, data: {qa_log_id: ...}}
-                        const qaData = data.data || data;
-                        if (qaData.qa_log_id) {
-                            currentQALogId = qaData.qa_log_id;
-                            console.log('✅ QA Session ID captured from fetch:', currentQALogId);
-                            
-                            setTimeout(() => {
-                                addCitationTracking();
-                                addFeedbackButtons();
-                            }, 1000);
-                        }
-                    }).catch(() => {
-                        // Response wasn't JSON (e.g. streaming) — ignore silently
-                    });
-                }
-                
-                return response;
-            });
-        };
-    }
-    
+
     // Observe DOM changes to detect when citations are rendered
     function observeDOM() {
         let debounceTimer = null;

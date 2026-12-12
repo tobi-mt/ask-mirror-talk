@@ -92,7 +92,7 @@ add_action('admin_init', 'mirrortalk_purge_release_caches', 1);
 
 /** Queue bounded production-health work once after this stabilization release. */
 function mirrortalk_health_closure_upgrade() {
-    $version = '8.51.1';
+    $version = '8.53.1';
     if (get_option('mirrortalk_health_closure_version') === $version) return;
     update_option('mirrortalk_health_closure_version', $version, false);
     if (function_exists('mirrortalk_runtime_queue')) {
@@ -109,8 +109,19 @@ function mirrortalk_health_closure_upgrade() {
 add_action('after_switch_theme', 'mirrortalk_health_closure_upgrade', 90);
 add_action('admin_init', 'mirrortalk_health_closure_upgrade', 90);
 
+/** Prefer a generated .min asset while keeping the readable source in the repo. */
+function mirrortalk_asset_relative($relative_path) {
+    $relative_path = ltrim((string) $relative_path, '/');
+    $minified = preg_replace('/\.(js|css)$/', '.min.$1', $relative_path);
+    return ($minified && file_exists(get_stylesheet_directory() . '/' . $minified)) ? $minified : $relative_path;
+}
+
+function mirrortalk_asset_uri($relative_path) {
+    return get_stylesheet_directory_uri() . '/' . mirrortalk_asset_relative($relative_path);
+}
+
 function mirrortalk_asset_version($relative_path) {
-    $path = get_stylesheet_directory() . '/' . ltrim($relative_path, '/');
+    $path = get_stylesheet_directory() . '/' . mirrortalk_asset_relative($relative_path);
     $modified = file_exists($path) ? (string) filemtime($path) : '0';
     return (string) wp_get_theme()->get('Version') . '.' . $modified;
 }
@@ -188,6 +199,7 @@ require_once get_stylesheet_directory() . '/inc/contact-forms.php';
 require_once get_stylesheet_directory() . '/inc/plugin-retirement.php';
 require_once get_stylesheet_directory() . '/inc/question-of-the-day.php';
 require_once get_stylesheet_directory() . '/inc/community-support.php';
+require_once get_stylesheet_directory() . '/inc/growth-studio.php';
 
 /**
  * Consistency mode: full-site service workers created several independent HTML
@@ -280,14 +292,14 @@ function mirrortalk_child_enqueue_styles() {
 
     wp_enqueue_style(
         'mirror-talk-site',
-        get_stylesheet_directory_uri() . '/mirror-talk-site.css',
+        mirrortalk_asset_uri('mirror-talk-site.css'),
         array('astra-child-style'),
         mirrortalk_asset_version('mirror-talk-site.css')
     );
 
     wp_enqueue_script(
         'mirror-talk-site',
-        get_stylesheet_directory_uri() . '/mirror-talk-site.js',
+        mirrortalk_asset_uri('mirror-talk-site.js'),
         array(),
         mirrortalk_asset_version('mirror-talk-site.js'),
         true
@@ -302,7 +314,7 @@ function mirrortalk_child_enqueue_styles() {
 
     wp_enqueue_script(
         'mirror-talk-listen-connect',
-        get_stylesheet_directory_uri() . '/listen-connect.js',
+        mirrortalk_asset_uri('listen-connect.js'),
         array(),
         mirrortalk_asset_version('listen-connect.js'),
         true
@@ -310,7 +322,7 @@ function mirrortalk_child_enqueue_styles() {
     wp_script_add_data('mirror-talk-listen-connect', 'strategy', 'defer');
     wp_enqueue_script(
         'mirror-talk-listen-everywhere',
-        get_stylesheet_directory_uri() . '/listen-everywhere.js',
+        mirrortalk_asset_uri('listen-everywhere.js'),
         array(),
         mirrortalk_asset_version('listen-everywhere.js'),
         true
@@ -321,7 +333,7 @@ function mirrortalk_child_enqueue_styles() {
     // first-party asset only emits events when that setup exposes window.gtag.
     wp_enqueue_script(
         'mirror-talk-ga4-consent',
-        get_stylesheet_directory_uri() . '/assets/js/ga4-consent.js',
+        mirrortalk_asset_uri('assets/js/ga4-consent.js'),
         array(),
         mirrortalk_asset_version('assets/js/ga4-consent.js'),
         true
@@ -335,7 +347,7 @@ function mirrortalk_child_enqueue_styles() {
 
     wp_enqueue_script(
         'mirror-talk-web-player-analytics',
-        get_stylesheet_directory_uri() . '/assets/js/web-player-analytics.js',
+        mirrortalk_asset_uri('assets/js/web-player-analytics.js'),
         array(),
         mirrortalk_asset_version('assets/js/web-player-analytics.js'),
         true
@@ -362,6 +374,7 @@ function mirrortalk_streamline_owned_home_assets() {
         || (bool) get_query_var('mirror_topic')
         || (bool) get_query_var('mirror_links')
         || is_page('podcast-episodes')
+        || is_page('ask-mirror-talk')
         || $request_path === '/podcast-episodes';
     if (!$owned_surface || (is_front_page() && !empty($_GET['legacy_home']))) return;
     $styles = array(

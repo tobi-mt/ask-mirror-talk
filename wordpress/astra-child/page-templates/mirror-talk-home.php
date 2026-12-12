@@ -90,8 +90,9 @@ $contact_url = home_url('/contact/');
                     ?>
                     <article
                         class="mt-feature__slide<?php echo $feature_index === 0 ? ' is-active' : ''; ?>"
-                        style="--mt-slide-image: url('<?php echo esc_url($feature_image); ?>');"
+                        <?php echo $feature_index === 0 ? 'style="--mt-slide-image: url(\'' . esc_url($feature_image) . '\');"' : ''; ?>
                         data-mt-slide
+                        data-mt-slide-image="<?php echo esc_url($feature_image); ?>"
                         data-mt-topic="<?php echo esc_attr($feature_topic['slug']); ?>"
                         data-mt-words="<?php echo esc_attr((string) $feature_words); ?>"
                         aria-hidden="<?php echo $feature_index === 0 ? 'false' : 'true'; ?>"
@@ -106,6 +107,12 @@ $contact_url = home_url('/contact/');
                     <?php $feature_index++; ?>
                 <?php endwhile; ?>
                 <?php wp_reset_postdata(); ?>
+            </div>
+            <div class="mt-feature__controls" role="group" aria-label="<?php esc_attr_e('Featured conversation controls', 'astra-child'); ?>">
+                <button type="button" data-mt-slider-prev aria-label="<?php esc_attr_e('Previous featured conversation', 'astra-child'); ?>"><span aria-hidden="true">←</span></button>
+                <p class="mt-feature__status" aria-live="polite"><span data-mt-slider-current>1</span> / <?php echo esc_html((string) max(1, (int) $feature_index)); ?></p>
+                <button type="button" data-mt-slider-next aria-label="<?php esc_attr_e('Next featured conversation', 'astra-child'); ?>"><span aria-hidden="true">→</span></button>
+                <button type="button" data-mt-slider-toggle aria-pressed="false"><?php esc_html_e('Pause', 'astra-child'); ?></button>
             </div>
             <div class="mt-feature__progress" aria-hidden="true"><span data-mt-slider-progress></span></div>
             <p class="mt-feature__personalization" data-mt-personalization-note hidden></p>

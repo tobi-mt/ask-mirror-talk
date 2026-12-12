@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) { exit; }
     <div class="mt-site-header__inner">
         <a class="mt-site-brand" href="<?php echo esc_url(home_url('/')); ?>" rel="home" aria-label="<?php esc_attr_e('Mirror Talk home', 'astra-child'); ?>">
             <?php if (has_custom_logo()) : ?>
-                <span class="mt-site-brand__mark"><?php echo wp_kses_post(wp_get_attachment_image((int) get_theme_mod('custom_logo'), 'full', false, array('class' => 'custom-logo', 'loading' => 'eager', 'fetchpriority' => 'high'))); ?></span>
+                <span class="mt-site-brand__mark"><?php echo wp_kses_post(wp_get_attachment_image((int) get_theme_mod('custom_logo'), 'thumbnail', false, array('class' => 'custom-logo', 'loading' => 'eager', 'fetchpriority' => 'high', 'sizes' => '48px'))); ?></span>
             <?php else : ?>
                 <span class="mt-site-brand__symbol" aria-hidden="true">◉</span>
             <?php endif; ?>

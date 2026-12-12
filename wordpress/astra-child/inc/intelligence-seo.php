@@ -59,7 +59,7 @@ function mirrortalk_intelligence_assets() {
     if (is_admin() || isset($_GET['mirror_player']) || (function_exists('mirrortalk_is_editor_preview_request') && mirrortalk_is_editor_preview_request())) {
         return;
     }
-    wp_enqueue_script('mirror-talk-intelligence', get_stylesheet_directory_uri() . '/intelligence.js', array(), wp_get_theme()->get('Version'), true);
+    wp_enqueue_script('mirror-talk-intelligence', mirrortalk_asset_uri('intelligence.js'), array(), wp_get_theme()->get('Version'), true);
     wp_script_add_data('mirror-talk-intelligence', 'strategy', 'defer');
     wp_localize_script('mirror-talk-intelligence', 'MirrorTalkIntelligence', array(
         'endpoint' => rest_url('mirror-talk/v1/intelligence/event'),

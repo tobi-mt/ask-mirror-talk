@@ -234,23 +234,15 @@ function ask_mirror_talk_enqueue_assets() {
     // Core styles
     wp_enqueue_style(
         'ask-mirror-talk',
-        $theme_uri . '/ask-mirror-talk.css',
+        mirrortalk_asset_uri('ask-mirror-talk.css'),
         array(),
-        $version
-    );
-    
-    // Enhanced UX styles
-    wp_enqueue_style(
-        'ask-mirror-talk-enhanced',
-        $theme_uri . '/ask-mirror-talk-enhanced.css',
-        array('ask-mirror-talk'),
         $version
     );
     
     // Premium features styles
     wp_enqueue_style(
         'ask-mirror-talk-premium',
-        $theme_uri . '/ask-mirror-talk-premium.css',
+        mirrortalk_asset_uri('ask-mirror-talk-premium.css'),
         array('ask-mirror-talk'),
         $version
     );
@@ -259,7 +251,7 @@ function ask_mirror_talk_enqueue_assets() {
     // easy to disable or roll back without touching functional styles.
     wp_enqueue_style(
         'ask-mirror-talk-redesign',
-        $theme_uri . '/ask-mirror-talk-redesign.css',
+        mirrortalk_asset_uri('ask-mirror-talk-redesign.css'),
         array('ask-mirror-talk', 'ask-mirror-talk-premium'),
         $version
     );
@@ -269,7 +261,7 @@ function ask_mirror_talk_enqueue_assets() {
     // render-blocking request to the heaviest page on the site.
     wp_enqueue_script(
         'ask-mirror-talk',
-        $theme_uri . '/ask-mirror-talk.js',
+        mirrortalk_asset_uri('ask-mirror-talk.js'),
         array(),
         $version,
         true
@@ -279,7 +271,7 @@ function ask_mirror_talk_enqueue_assets() {
     // offline mode, export/import, notification intelligence, insight library
     wp_enqueue_script(
         'ask-mirror-talk-premium',
-        $theme_uri . '/ask-mirror-talk-premium.js',
+        mirrortalk_asset_uri('ask-mirror-talk-premium.js'),
         array('ask-mirror-talk'),
         $version,
         true
@@ -291,7 +283,7 @@ function ask_mirror_talk_enqueue_assets() {
     // Analytics add-on: citation click tracking + feedback buttons
     wp_enqueue_script(
         'ask-mirror-talk-analytics',
-        $theme_uri . '/analytics-addon.js',
+        mirrortalk_asset_uri('analytics-addon.js'),
         array('ask-mirror-talk'),
         $version,
         true

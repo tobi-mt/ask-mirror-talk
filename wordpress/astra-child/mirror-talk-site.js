@@ -122,10 +122,19 @@
       }));
     };
 
+    const applySlideImage = (slide) => {
+      if (!slide || slide.dataset.mtImageApplied === '1') return;
+      const image = slide.dataset.mtSlideImage;
+      if (!image) return;
+      slide.style.setProperty('--mt-slide-image', `url("${image}")`);
+      slide.dataset.mtImageApplied = '1';
+    };
+
     const show = (nextIndex, announce = true) => {
       index = (nextIndex + slides.length) % slides.length;
       slides.forEach((slide, slideIndex) => {
         const active = slideIndex === index;
+        if (active) applySlideImage(slide);
         slide.classList.toggle('is-active', active);
         slide.setAttribute('aria-hidden', active ? 'false' : 'true');
         slide.querySelectorAll('a, button').forEach((control) => { control.tabIndex = active ? 0 : -1; });
@@ -142,13 +151,16 @@
     const stop = () => {
       if (timer) window.clearTimeout(timer);
       timer = null;
-      if (progress) progress.style.transitionPlayState = 'paused';
+      if (progress) {
+        const frozen = window.getComputedStyle(progress).transform;
+        progress.style.transition = 'none';
+        progress.style.transform = frozen === 'none' ? 'scaleX(0)' : frozen;
+      }
     };
 
     const start = () => {
       stop();
       if (!manuallyPaused && !reduceMotion && !document.hidden) {
-        if (progress) progress.style.transitionPlayState = 'running';
         resetProgress();
         timer = window.setTimeout(() => { show(index + 1, false); start(); }, duration);
       }
@@ -156,6 +168,20 @@
 
     if (previous) previous.addEventListener('click', () => { show(index - 1); start(); });
     if (next) next.addEventListener('click', () => { show(index + 1); start(); });
+    if (toggle) {
+      const syncToggle = () => {
+        const paused = manuallyPaused || reduceMotion;
+        toggle.setAttribute('aria-pressed', String(paused));
+        toggle.textContent = paused ? 'Play' : 'Pause';
+        toggle.disabled = reduceMotion;
+      };
+      toggle.addEventListener('click', () => {
+        manuallyPaused = !manuallyPaused;
+        syncToggle();
+        if (manuallyPaused) stop(); else start();
+      });
+      syncToggle();
+    }
     slider.addEventListener('mouseenter', stop);
     slider.addEventListener('mouseleave', () => { if (!manuallyPaused) start(); });
     slider.addEventListener('focusin', stop);

@@ -1,4 +1,35 @@
-# Mirror Talk 8.51.1 — Search-result intelligence
+# Mirror Talk 8.53.1 — Runtime, INP, search intelligence and Growth Studio
+
+## Growth Studio
+
+- Adds **Mirror Talk Intelligence → Growth Studio** with a verified per-episode
+  guest outreach kit: email subject and body, LinkedIn message, two social
+  captions, newsletter blurb, quote-card instruction and a pre-send checklist.
+- Adds 12 review-ready cornerstone briefs for non-brand queries, each with
+  search intent, outline, questions to answer, source episodes, hub and Ask
+  links, schema and CTA.
+- Adds a Markdown export of all 12 briefs.
+- Nothing is published, merged, redirected or canonicalised automatically. The
+  studio never invents a quotation, statistic or credential.
+- The operating cadence is documented in `GROWTH_PLAYBOOK_2026.md`.
+
+## Runtime and Core Web Vitals
+
+- Minifies the six heaviest scripts and five stylesheets, preferring generated
+  `.min` assets while keeping readable source files in the theme. The Ask runtime
+  drops from 522 KB to 268 KB; the Ask stylesheet from 168 KB to 121 KB.
+- Removes the 500 ms analytics poll and the global `fetch` monkey-patch. The
+  widget now publishes one `mt:qa-log-id` event after either answer path.
+- The Question of the Day never blocks a visitor on the remote API. A
+  deterministic fallback renders immediately and the real question refreshes in
+  the background.
+- Adds accessible previous, next and pause controls to the featured carousel,
+  keeps every slide reachable, and freezes the progress bar honestly on pause.
+- Loads only the active carousel image instead of five background images.
+- Requests a 48 px source for the header logo instead of the full upload.
+- Removes the legacy enhanced Ask stylesheet that no template uses.
+- Treats the Ask page as an owned surface, removing unused jQuery, Astra,
+  Spectra and block-library runtime/CSS that the custom template does not use.
 
 ## Complete titles and descriptions
 

@@ -88,6 +88,11 @@ function mirrortalk_resolve_topic_context($post_id = 0) {
 
 function mirrortalk_topic_rewrite_rules() {
     add_rewrite_rule(
+        '^explore/(purpose|resilience|relationships|faith|healing|leadership)/page/([0-9]{1,})/?$',
+        'index.php?mirror_topic=$matches[1]&paged=$matches[2]',
+        'top'
+    );
+    add_rewrite_rule(
         '^explore/(purpose|resilience|relationships|faith|healing|leadership)/?$',
         'index.php?mirror_topic=$matches[1]',
         'top'

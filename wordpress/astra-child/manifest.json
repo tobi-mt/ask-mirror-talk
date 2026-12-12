@@ -1,14 +1,18 @@
 {
   "name": "Ask Mirror Talk",
   "short_name": "Mirror Talk",
-  "description": "Explore personal growth wisdom from the Mirror Talk podcast. Ask questions, discover insights, and listen to relevant episodes.",
+  "description": "Soulful conversations and grounded reflections on purpose, healing, resilience, relationships, faith and leadership. Listen, read and ask your own question.",
   "start_url": "/ask-mirror-talk/?utm_source=pwa&utm_medium=homescreen",
   "display": "standalone",
-  "background_color": "#f1ece4",
-  "theme_color": "#f1ece4",
-  "orientation": "portrait",
+  "background_color": "#100d14",
+  "theme_color": "#100d14",
+  "orientation": "any",
   "scope": "/",
-  "categories": ["education", "lifestyle", "health"],
+  "categories": [
+    "education",
+    "lifestyle",
+    "health"
+  ],
   "icons": [
     {
       "src": "/wp-content/themes/astra-child/pwa-icon-192.png",

@@ -93,12 +93,19 @@ function mirrortalk_seo_description($post_id = 0) {
         $topic = $map[get_query_var('mirror_topic')] ?? null;
         return $topic ? $topic['description'] : '';
     }
+    if (is_front_page()) {
+        $front_id = (int) get_option('page_on_front');
+        $front_custom = $front_id ? (string) get_post_meta($front_id, '_mirrortalk_meta_description', true) : '';
+        $front_manual = $front_id ? (bool) get_post_meta($front_id, '_mirrortalk_meta_description_manual', true) : false;
+        if ($front_manual && $front_custom) return mirrortalk_serp_description_output($front_custom, $front_id);
+        return __('Deep conversations with authors, leaders and thinkers about purpose, faith, resilience, relationships and healing—plus reflections and Ask Mirror Talk.', 'astra-child');
+    }
     if (is_singular() && $post_id) {
         $custom = get_post_meta($post_id, '_mirrortalk_meta_description', true);
-        if ($custom) return wp_strip_all_tags($custom);
+        if ($custom) return mirrortalk_serp_description_output($custom, $post_id);
         $excerpt = get_the_excerpt($post_id);
         if (!$excerpt) $excerpt = wp_trim_words(wp_strip_all_tags(get_post_field('post_content', $post_id)), 28, '');
-        return $excerpt;
+        return mirrortalk_serp_description_output($excerpt, $post_id);
     }
     if (is_category() || is_tag()) {
         $term = get_queried_object();
@@ -130,7 +137,13 @@ add_filter('document_title_parts', 'mirrortalk_seo_title_parts');
 
 function mirrortalk_authoritative_document_title($title) {
     if (!mirrortalk_seo_authoritative()) return $title;
-    if (is_front_page()) return __('Mirror Talk Podcast | Soulful Conversations for Clarity and Growth', 'astra-child');
+    if (is_front_page()) {
+        $front_id = (int) get_option('page_on_front');
+        $front_title = $front_id ? trim((string) get_post_meta($front_id, '_mirrortalk_meta_title', true)) : '';
+        $front_manual = $front_id ? (bool) get_post_meta($front_id, '_mirrortalk_meta_title_manual', true) : false;
+        if ($front_manual && $front_title) return mirrortalk_serp_title_output($front_title, $front_id);
+        return __('Mirror Talk | Soulful Conversations for Clarity & Growth', 'astra-child');
+    }
     if (get_query_var('mirror_links')) return __('Mirror Talk | Listen, Reflect & Connect', 'astra-child');
     if (get_query_var('mirror_listen')) return __('Listen to Mirror Talk Podcast | Spotify, Apple Podcasts & More', 'astra-child');
     if (get_query_var('mirror_blog')) return __('Conversations and Podcast Insights | Mirror Talk', 'astra-child');
@@ -140,7 +153,8 @@ function mirrortalk_authoritative_document_title($title) {
     }
     if (is_singular()) {
         $custom = trim((string) get_post_meta(get_queried_object_id(), '_mirrortalk_meta_title', true));
-        return $custom ?: single_post_title('', false) . ' | Mirror Talk';
+        $candidate = $custom ?: single_post_title('', false);
+        return mirrortalk_serp_title_output($candidate, get_queried_object_id());
     }
     return $title;
 }
@@ -152,7 +166,10 @@ function mirrortalk_canonical_url() {
     if (get_query_var('mirror_links')) return home_url('/listen-connect/');
     if (get_query_var('mirror_listen')) return home_url('/listen/');
     $topic = get_query_var('mirror_topic');
-    if ($topic) return home_url('/explore/' . sanitize_title($topic) . '/');
+    if ($topic) {
+        $topic_base = home_url('/explore/' . sanitize_title($topic) . '/');
+        return get_query_var('paged') > 1 ? trailingslashit($topic_base) . 'page/' . (int) get_query_var('paged') . '/' : $topic_base;
+    }
     if (is_singular()) return get_permalink();
     if (is_category() || is_tag()) {
         $term_url = get_term_link(get_queried_object());
@@ -160,8 +177,14 @@ function mirrortalk_canonical_url() {
         return get_query_var('paged') > 1 ? get_pagenum_link((int) get_query_var('paged')) : $canonical;
     }
     if (is_post_type_archive()) return get_query_var('paged') > 1 ? get_pagenum_link((int) get_query_var('paged')) : get_post_type_archive_link(get_query_var('post_type'));
-    if (is_home() || get_query_var('mirror_blog')) return get_query_var('paged') > 1 ? get_pagenum_link((int) get_query_var('paged')) : home_url('/blog/');
+    if (get_query_var('mirror_blog')) return get_query_var('paged') > 1 ? get_pagenum_link((int) get_query_var('paged')) : home_url('/blog/');
+    // The front page must win over is_home() when Reading is set to latest posts.
     if (is_front_page()) return home_url('/');
+    if (is_home()) {
+        $posts_page = (int) get_option('page_for_posts');
+        $base = $posts_page ? get_permalink($posts_page) : home_url('/blog/');
+        return get_query_var('paged') > 1 ? get_pagenum_link((int) get_query_var('paged')) : $base;
+    }
     return '';
 }
 
@@ -193,7 +216,7 @@ function mirrortalk_social_image($post_id = 0) {
 function mirrortalk_fallback_visual($post_id = 0) {
     $choices = array(
         array('file'=>'mirror-talk-hero-atmosphere-1600.jpg','width'=>1600,'height'=>900),
-        array('file'=>'topic-journey-atmosphere-1800.jpg','width'=>1800,'height'=>1200),
+        array('file'=>'topic-journey-atmosphere-1800.jpg','width'=>1800,'height'=>669),
         array('file'=>'mirror-talk-cover-art.jpg','width'=>1000,'height'=>1000),
     );
     $seed = $post_id ? (string)get_post_field('post_name',$post_id) : 'mirror-talk';
@@ -225,9 +248,25 @@ function mirrortalk_schema_graph() {
             'https://whatsapp.com/channel/0029VaEER5vC1Fu8V82fFm0u',
         )),
         array('@type' => 'Person', '@id' => $site_url . '#tobi-ojekunle', 'name' => 'Tobi Ojekunle', 'jobTitle' => 'Host and Founder', 'worksFor' => array('@id' => $site_url . '#organization'), 'knowsAbout' => array('Podcasting', 'Personal growth', 'Purpose', 'Resilience', 'Relationships', 'Spirituality', 'Leadership')),
-        array('@type' => 'WebSite', '@id' => $site_url . '#website', 'url' => $site_url, 'name' => 'Mirror Talk', 'inLanguage' => 'en', 'publisher' => array('@id' => $site_url . '#organization')),
-        array('@type' => 'PodcastSeries', '@id' => $site_url . '#podcast', 'name' => 'Mirror Talk: Soulful Conversations', 'url' => $site_url, 'inLanguage' => 'en', 'author' => array('@id' => $site_url . '#tobi-ojekunle'), 'publisher' => array('@id' => $site_url . '#organization'), 'sameAs' => array('https://podcasts.apple.com/podcast/mirror-talk/id1518394292', 'https://open.spotify.com/show/0trwqguYCic32smqh3Ny60')),
+        array('@type' => 'WebSite', '@id' => $site_url . '#website', 'url' => $site_url, 'name' => 'Mirror Talk', 'inLanguage' => 'en', 'publisher' => array('@id' => $site_url . '#organization'), 'potentialAction' => array(
+            '@type' => 'SearchAction',
+            'target' => array('@type' => 'EntryPoint', 'urlTemplate' => $site_url . '?s={search_term_string}'),
+            'query-input' => 'required name=search_term_string',
+        )),
+        array('@type' => 'PodcastSeries', '@id' => $site_url . '#podcast', 'name' => 'Mirror Talk: Soulful Conversations', 'url' => $site_url, 'inLanguage' => 'en', 'author' => array('@id' => $site_url . '#tobi-ojekunle'), 'publisher' => array('@id' => $site_url . '#organization'), 'webFeed' => apply_filters('mirrortalk_podcast_feed_url', get_theme_mod('mirrortalk_podcast_feed_url', 'https://anchor.fm/s/261b1464/podcast/rss')), 'sameAs' => array('https://podcasts.apple.com/podcast/mirror-talk/id1518394292', 'https://open.spotify.com/show/0trwqguYCic32smqh3Ny60')),
     );
+    $episode_count = (int) get_transient('mirrortalk_published_episode_count');
+    if (!$episode_count) {
+        global $wpdb;
+        $episode_count = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.meta_value <> '' AND p.post_status = 'publish'", '_mt_rss_audio_url'));
+        if ($episode_count > 0) set_transient('mirrortalk_published_episode_count', $episode_count, HOUR_IN_SECONDS);
+    }
+    if ($episode_count > 0) {
+        foreach ($graph as &$node) {
+            if (($node['@type'] ?? '') === 'PodcastSeries') { $node['numberOfEpisodes'] = $episode_count; break; }
+        }
+        unset($node);
+    }
     $canonical = mirrortalk_canonical_url();
     if (is_singular('post')) {
         $post_id = get_queried_object_id();
@@ -242,13 +281,20 @@ function mirrortalk_schema_graph() {
         if ($expertise) $author['knowsAbout'] = array_values(array_filter(array_map('trim', explode(',', $expertise))));
         if ($credentials) $author['description'] = $credentials;
         if ($same_as) $author['sameAs'] = $same_as;
-        $article = array('@type' => array('Article', 'PodcastEpisode'), '@id' => $canonical . '#episode', 'url' => $canonical,
+        $audio_url = esc_url_raw((string) get_post_meta($post_id, '_mt_rss_audio_url', true));
+        $article = array('@type' => $audio_url ? array('Article', 'PodcastEpisode') : 'Article', '@id' => $canonical . '#episode', 'url' => $canonical,
             'headline' => get_the_title($post_id), 'description' => mirrortalk_seo_description($post_id),
             'datePublished' => get_the_date(DATE_W3C, $post_id), 'dateModified' => get_the_modified_date(DATE_W3C, $post_id),
             'mainEntityOfPage' => array('@type' => 'WebPage', '@id' => $canonical),
             'author' => $author,
             'isPartOf' => array('@id' => $site_url . '#podcast'), 'publisher' => array('@id' => $site_url . '#organization'));
         if ($image['url']) $article['image'] = array('@type' => 'ImageObject', 'url' => $image['url'], 'width' => $image['width'], 'height' => $image['height']);
+        if ($audio_url) {
+            $article['associatedMedia'] = array('@type' => 'AudioObject', 'contentUrl' => $audio_url, 'encodingFormat' => 'audio/mpeg', 'isPartOf' => array('@id' => $canonical . '#episode'));
+            $article['partOfSeries'] = array('@id' => $site_url . '#podcast');
+            $transcript_url = esc_url_raw((string) get_post_meta($post_id, '_mt_rss_transcript_url', true));
+            if ($transcript_url) $article['transcript'] = $transcript_url;
+        }
         if ($categories) $article['articleSection'] = $categories[0]->name;
         $keywords = wp_get_post_tags($post_id, array('fields' => 'names'));
         if ($keywords) $article['keywords'] = implode(', ', $keywords);
@@ -283,7 +329,7 @@ function mirrortalk_schema_graph() {
 function mirrortalk_seo_head() {
     if (is_admin() || is_search() || is_404() || isset($_GET['mirror_player']) || mirrortalk_external_seo_active()) return;
     $post_id = is_singular() ? get_queried_object_id() : 0;
-    $description = wp_trim_words(mirrortalk_seo_description($post_id), 30, '');
+    $description = mirrortalk_seo_description($post_id);
     $canonical = mirrortalk_canonical_url();
     $image = mirrortalk_social_image($post_id);
     $title = mirrortalk_authoritative_document_title(wp_get_document_title());
@@ -317,7 +363,7 @@ function mirrortalk_seo_head() {
     }
     echo '<script type="application/ld+json">' . wp_json_encode(mirrortalk_schema_graph(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . '</script>' . "\n";
 }
-remove_action('wp_head', 'rel_canonical');
+if (mirrortalk_seo_authoritative()) remove_action('wp_head', 'rel_canonical');
 add_action('wp_head', 'mirrortalk_seo_head', 2);
 
 function mirrortalk_sitemap_rules() {
@@ -333,22 +379,33 @@ function mirrortalk_render_sitemap() {
     if (!get_query_var('mirror_sitemap') && untrailingslashit((string) $request_path) !== '/mirror-talk-sitemap') return;
     status_header(200); nocache_headers(); header('Content-Type: application/xml; charset=UTF-8');
     $render = function () {
-    $urls = array(array('loc' => home_url('/'), 'modified' => gmdate('c')), array('loc' => home_url('/listen/'), 'modified' => gmdate('c')), array('loc' => home_url('/listen-connect/'), 'modified' => gmdate('c')));
+    $urls = array(
+        home_url('/') => array('modified' => gmdate('c')),
+        home_url('/blog/') => array('modified' => gmdate('c')),
+        home_url('/listen/') => array('modified' => gmdate('c')),
+        home_url('/listen-connect/') => array('modified' => gmdate('c')),
+    );
     $posts = get_posts(array('post_type' => array('post', 'page'), 'post_status' => 'publish', 'numberposts' => -1, 'orderby' => 'modified', 'order' => 'DESC'));
+    $latest_modified = $posts ? get_post_modified_time('c', true, $posts[0]) : gmdate('c');
+    $urls[home_url('/')]['modified'] = $latest_modified;
+    $urls[home_url('/blog/')]['modified'] = $latest_modified;
     foreach ($posts as $post) {
         if (get_post_meta($post->ID, '_mirrortalk_noindex', true)) continue;
+        $permalink = get_permalink($post);
+        if (!$permalink) continue;
         $image = mirrortalk_social_image($post->ID);
-        $urls[] = array('loc' => get_permalink($post), 'modified' => get_post_modified_time('c', true, $post), 'image' => $image['url']);
+        $urls[$permalink] = array('modified' => get_post_modified_time('c', true, $post), 'image' => $image['url']);
     }
     $terms = get_terms(array('taxonomy' => array('category', 'post_tag'), 'hide_empty' => true));
     if (!is_wp_error($terms)) foreach ($terms as $term) {
         if (function_exists('mirrortalk_taxonomy_indexable') && !mirrortalk_taxonomy_indexable($term)) continue;
-        $urls[] = array('loc' => get_term_link($term), 'modified' => gmdate('c'));
+        $term_url = get_term_link($term);
+        if (!is_wp_error($term_url)) $urls[$term_url] = array('modified' => gmdate('c'));
     }
-    foreach (array_keys(mirrortalk_topic_map()) as $slug) $urls[] = array('loc' => home_url('/explore/' . $slug . '/'), 'modified' => gmdate('c'));
+    foreach (array_keys(mirrortalk_topic_map()) as $slug) $urls[home_url('/explore/' . $slug . '/')] = array('modified' => gmdate('c'));
     echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\">\n";
-    foreach ($urls as $url) {
-        echo '<url><loc>' . esc_url($url['loc']) . '</loc><lastmod>' . esc_html($url['modified']) . '</lastmod>';
+    foreach ($urls as $loc => $url) {
+        echo '<url><loc>' . esc_url($loc) . '</loc><lastmod>' . esc_html($url['modified']) . '</lastmod>';
         if (!empty($url['image'])) echo '<image:image><image:loc>' . esc_url($url['image']) . '</image:loc></image:image>';
         echo '</url>' . "\n";
     }
@@ -384,8 +441,20 @@ function mirrortalk_seo_meta_box_html($post) {
 }
 add_action('save_post', function ($post_id) {
     if (!isset($_POST['mirrortalk_seo_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['mirrortalk_seo_nonce'])), 'mirrortalk_seo_save') || !current_user_can('edit_post', $post_id)) return;
-    if (isset($_POST['mirrortalk_meta_title'])) update_post_meta($post_id, '_mirrortalk_meta_title', sanitize_text_field(wp_unslash($_POST['mirrortalk_meta_title'])));
-    if (isset($_POST['mirrortalk_meta_description'])) update_post_meta($post_id, '_mirrortalk_meta_description', sanitize_textarea_field(wp_unslash($_POST['mirrortalk_meta_description'])));
+    if (isset($_POST['mirrortalk_meta_title'])) {
+        $new_title = sanitize_text_field(wp_unslash($_POST['mirrortalk_meta_title']));
+        if ($new_title !== (string) get_post_meta($post_id, '_mirrortalk_meta_title', true)) {
+            update_post_meta($post_id, '_mirrortalk_meta_title', $new_title);
+            update_post_meta($post_id, '_mirrortalk_meta_title_manual', '1');
+        }
+    }
+    if (isset($_POST['mirrortalk_meta_description'])) {
+        $new_description = sanitize_textarea_field(wp_unslash($_POST['mirrortalk_meta_description']));
+        if ($new_description !== (string) get_post_meta($post_id, '_mirrortalk_meta_description', true)) {
+            update_post_meta($post_id, '_mirrortalk_meta_description', $new_description);
+            update_post_meta($post_id, '_mirrortalk_meta_description_manual', '1');
+        }
+    }
     if (isset($_POST['mirrortalk_noindex'])) update_post_meta($post_id, '_mirrortalk_noindex', '1');
     else delete_post_meta($post_id, '_mirrortalk_noindex');
 });

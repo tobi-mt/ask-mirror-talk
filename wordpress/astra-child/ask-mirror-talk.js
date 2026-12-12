@@ -1945,6 +1945,9 @@
   // Helper: Convert markdown-style formatting to HTML
   function formatMarkdownToHtml(text) {
     if (!text) return '';
+    // Answer and citation text is remote data. Escape it before the small
+    // markdown subset below introduces the only trusted tags.
+    text = escapeHtml(text);
     
     text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     text = text.replace(/\*(.+?)\*/g, '<em>$1</em>');

@@ -99,13 +99,28 @@ function mirrortalk_render_platform_cards($context = 'directory', $limit = 0) {
     } else $render($platforms, 'mt-listen-platforms--' . sanitize_html_class($context));
 }
 
-function mirrortalk_render_listen_invitation($context = 'home') {
-    $episodes = function_exists('mirrortalk_get_feed_episodes') ? mirrortalk_get_feed_episodes(1) : array();
-    $latest = $episodes ? $episodes[0] : array();
+function mirrortalk_render_listen_invitation($context = 'home', $post_id = 0) {
+    $latest = array();
+    if ($post_id && $context === 'episode') {
+        $audio = esc_url_raw((string) get_post_meta($post_id, '_mt_rss_audio_url', true));
+        if ($audio) $latest = array(
+            'id' => mirrortalk_episode_reference(array('id' => (string) get_post_meta($post_id, '_mt_rss_episode_key', true), 'title' => get_the_title($post_id))),
+            'title' => get_the_title($post_id),
+            'audio' => $audio,
+            'date' => get_the_date('M j', $post_id),
+            'duration' => '',
+        );
+    }
+    if (!$latest) {
+        $episodes = function_exists('mirrortalk_get_feed_episodes') ? mirrortalk_get_feed_episodes(1) : array();
+        $latest = $episodes ? $episodes[0] : array();
+    }
+    $label = ($post_id && $context === 'episode') ? __('This conversation', 'astra-child') : __('Latest episode', 'astra-child');
     ?>
     <section class="mt-listen-invite mt-listen-invite--<?php echo esc_attr($context); ?>" aria-labelledby="mt-listen-invite-<?php echo esc_attr($context); ?>">
         <div class="mt-listen-invite__copy"><p class="mt-section-kicker"><?php esc_html_e('Listen your way', 'astra-child'); ?></p><h2 id="mt-listen-invite-<?php echo esc_attr($context); ?>"><?php esc_html_e('Carry the conversation wherever life takes you.', 'astra-child'); ?></h2>
-        <?php if (!empty($latest['title'])) : ?><p class="mt-listen-invite__latest"><span><?php esc_html_e('Latest episode', 'astra-child'); ?></span><strong><?php echo esc_html($latest['title']); ?></strong></p><?php endif; ?>
+        <?php if (!empty($latest['title'])) : ?><p class="mt-listen-invite__latest"><span><?php echo esc_html($label); ?></span><strong><?php echo esc_html($latest['title']); ?></strong></p><?php endif; ?>
+        <?php if (!empty($latest['audio'])) : ?><audio class="mt-listen-invite__audio" controls preload="metadata" src="<?php echo esc_url($latest['audio']); ?>" data-episode-id="<?php echo esc_attr($latest['id'] ?? ''); ?>" data-episode-title="<?php echo esc_attr($latest['title'] ?? ''); ?>"></audio><?php endif; ?>
         <div class="mt-listen-invite__actions"><a class="mt-button" href="<?php echo esc_url(home_url('/listen/')); ?>"><?php esc_html_e('Choose where to listen', 'astra-child'); ?></a><a href="<?php echo esc_url(home_url('/podcast-episodes/')); ?>"><?php esc_html_e('Browse every conversation', 'astra-child'); ?> →</a></div></div>
         <div class="mt-listen-invite__platforms"><?php mirrortalk_render_platform_cards($context, 3); ?></div>
     </section>

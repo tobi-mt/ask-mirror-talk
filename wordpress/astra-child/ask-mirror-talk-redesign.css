@@ -37,15 +37,15 @@
   gap: 12px;
   margin: 0 0 16px;
   padding: 14px 16px;
-  border: 1px solid rgba(244, 201, 103, .28);
+  border: 1px solid rgba(58, 41, 71, .18);
   border-radius: 16px;
-  color: #d9ceda;
-  background: rgba(244, 201, 103, .07);
+  color: var(--amt-v6-ink);
+  background: rgba(244, 201, 103, .16);
 }
-.ask-mirror-talk .amt-living-entry-context > span { color: #f4c967; }
-.ask-mirror-talk .amt-living-entry-context strong { color: #fffaf3; }
-.ask-mirror-talk .amt-living-entry-context p { margin: 2px 0; color: #f0e7ef; }
-.ask-mirror-talk .amt-living-entry-context small { color: #bcaebd; line-height: 1.45; }
+.ask-mirror-talk .amt-living-entry-context > span { color: var(--amt-v6-plum); }
+.ask-mirror-talk .amt-living-entry-context strong { color: var(--amt-v6-ink); }
+.ask-mirror-talk .amt-living-entry-context p { margin: 2px 0; color: var(--amt-v6-muted); }
+.ask-mirror-talk .amt-living-entry-context small { color: var(--amt-v6-muted); line-height: 1.45; }
 
 @supports (background-image: image-set(url("example.avif") type("image/avif"))) {
   .ask-mirror-talk {

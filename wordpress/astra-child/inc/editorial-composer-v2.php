@@ -65,6 +65,7 @@ function mirrortalk_composer_v2_topic($post) {
 }
 
 function mirrortalk_composer_v2_search_title($post) {
+    if (function_exists('mirrortalk_serp_title')) return mirrortalk_serp_title(get_the_title($post));
     $title=trim(preg_replace('/\s+/u',' ',wp_strip_all_tags(get_the_title($post))));$suffix=' | Mirror Talk';$limit=60-mirrortalk_composer_strlen($suffix);
     if(mirrortalk_composer_strlen($title)<=$limit)return rtrim($title," \t\n\r\0\x0B,;:—–-").$suffix;
     $clauses=preg_split('/\s*:\s*/u',$title,2,PREG_SPLIT_NO_EMPTY);$first_clause=trim((string)($clauses[0]??''));

@@ -17,7 +17,9 @@ function mirrortalk_is_staging_host() {
 
 /** Authenticated previews bypass caches and must stay off background work. */
 function mirrortalk_is_editor_preview_request() {
-    return isset($_GET['preview']) && filter_var(wp_unslash($_GET['preview']), FILTER_VALIDATE_BOOLEAN);
+    if (!isset($_GET['preview']) || !filter_var(wp_unslash($_GET['preview']), FILTER_VALIDATE_BOOLEAN)) return false;
+    // A public query parameter must never disable cron, analytics or consent UI.
+    return is_user_logged_in() && current_user_can('edit_posts');
 }
 
 /** Trust documents are factual service pages, not articles to be recomposed. */
@@ -49,7 +51,9 @@ function mirrortalk_trust_page_details($post_id) {
     );
 }
 
-if (mirrortalk_is_editor_preview_request()) remove_action('init', 'wp_cron');
+add_action('init', function () {
+    if (mirrortalk_is_editor_preview_request()) remove_action('init', 'wp_cron');
+}, 1);
 add_action('send_headers', function () { if (mirrortalk_is_editor_preview_request()) header('X-Mirror-Talk-Preview-Mode: fast'); }, 1000);
 
 // Staging must be a reliable review surface, not a three-day collection of
@@ -88,7 +92,7 @@ add_action('admin_init', 'mirrortalk_purge_release_caches', 1);
 
 /** Queue bounded production-health work once after this stabilization release. */
 function mirrortalk_health_closure_upgrade() {
-    $version = '8.49.0';
+    $version = '8.50.6';
     if (get_option('mirrortalk_health_closure_version') === $version) return;
     update_option('mirrortalk_health_closure_version', $version, false);
     if (function_exists('mirrortalk_runtime_queue')) {
@@ -159,6 +163,7 @@ require_once get_stylesheet_directory() . '/inc/listen-and-connect.php';
 require_once get_stylesheet_directory() . '/inc/listen-everywhere.php';
 require_once get_stylesheet_directory() . '/inc/link-hub.php';
 require_once get_stylesheet_directory() . '/inc/youtube-studio.php';
+require_once get_stylesheet_directory() . '/inc/serp-metadata.php';
 require_once get_stylesheet_directory() . '/inc/intelligence-seo.php';
 require_once get_stylesheet_directory() . '/inc/seo-platform.php';
 require_once get_stylesheet_directory() . '/inc/search-connectors.php';
@@ -350,10 +355,14 @@ function mirrortalk_child_enqueue_styles() {
 }
 
 function mirrortalk_streamline_owned_home_assets() {
+    $request_path = untrailingslashit((string) wp_parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
     $owned_surface = is_front_page()
         || (bool) get_query_var('mirror_listen')
         || (bool) get_query_var('mirror_blog')
-        || (bool) get_query_var('mirror_topic');
+        || (bool) get_query_var('mirror_topic')
+        || (bool) get_query_var('mirror_links')
+        || is_page('podcast-episodes')
+        || $request_path === '/podcast-episodes';
     if (!$owned_surface || (is_front_page() && !empty($_GET['legacy_home']))) return;
     $styles = array(
         'jetpack-forms-layout', 'hostinger-reach-subscription-block', 'mediaelement',

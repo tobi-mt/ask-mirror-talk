@@ -95,6 +95,28 @@ function mirrortalk_duplicate_review_queue() {
         $shared=array_keys(array_intersect_key($left,$right));$needs_review=!empty($shared);
         $queue[] = array('score'=>round($overlap,3),'primary_candidate'=>$profiles[$i]['id'],'comparison'=>$profiles[$j]['id'],'shared_queries'=>array_slice($shared,0,10),'requires_review'=>$needs_review,'recommendation'=>$needs_review?'editorial_review_only':'distinct_intent_no_shared_query');
     }
+    // Identical titles across the full catalogue are always review candidates,
+    // even when Search Console has not yet observed a shared query.
+    $all_ids = get_posts(array('post_type'=>'post','post_status'=>'publish','numberposts'=>1000,'orderby'=>'ID','order'=>'ASC','fields'=>'ids'));
+    $title_groups = array();
+    foreach ($all_ids as $id) {
+        $key = function_exists('mirrortalk_serp_title_key') ? mirrortalk_serp_title_key(get_the_title($id)) : '';
+        if ($key !== '' && strlen($key) >= 12) $title_groups[$key][] = $id;
+    }
+    foreach ($title_groups as $ids) {
+        if (count($ids) < 2) continue;
+        $primary = (int) $ids[0];
+        foreach (array_slice($ids, 1) as $comparison) {
+            $queue[] = array('score'=>1.0,'primary_candidate'=>$primary,'comparison'=>(int)$comparison,'shared_queries'=>array(),'requires_review'=>true,'recommendation'=>'editorial_review_only','reason'=>'identical_title');
+        }
+    }
+    $seen = array(); $unique = array();
+    foreach ($queue as $row) {
+        $pair = (int) $row['primary_candidate'] . '-' . (int) $row['comparison'];
+        if (isset($seen[$pair])) continue;
+        $seen[$pair] = true; $unique[] = $row;
+    }
+    $queue = $unique;
     usort($queue, function($a,$b){ return $b['score'] <=> $a['score']; });
     $queue = array_slice($queue,0,100);
     update_option('mirrortalk_duplicate_review_queue', array('time'=>time(),'items'=>$queue), false);

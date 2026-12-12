@@ -122,6 +122,8 @@ add_filter('query_vars', function ($vars) {
     return array_merge($vars, array('mirror_blog', 'mt_news_sitemap', 'mt_video_sitemap', 'mt_ai_guide', 'mt_llms', 'mt_llms_full', 'mt_indexnow_key'));
 });
 add_filter('robots_txt', function ($output) {
+    // Never override a deliberately private site with permissive crawler groups.
+    if (!get_option('blog_public')) return $output;
     $agents = array('OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'ClaudeBot', 'PerplexityBot', 'Googlebot', 'Bingbot');
     foreach ($agents as $agent) {
         if (stripos($output, 'User-agent: ' . $agent) === false) $output .= "\nUser-agent: " . $agent . "\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\nAllow: /\n";
@@ -129,6 +131,7 @@ add_filter('robots_txt', function ($output) {
     return $output;
 }, 15);
 add_filter('robots_txt', function ($output) {
+    if (!get_option('blog_public')) return $output;
     $extra = trim((string) mirrortalk_seo_option('robots_extra'));
     $maps = array('/mirror-talk-sitemap/', '/mirror-talk-news-sitemap/', '/mirror-talk-video-sitemap/');
     foreach ($maps as $map) $output .= "\nSitemap: " . home_url($map);
@@ -494,8 +497,20 @@ function mirrortalk_seo_source_post_id($source_url) {
 }
 
 /** A HEAD failure is never enough evidence to remove a public link. */
+/** Never let stored or imported content make the server fetch a private host. */
+function mirrortalk_seo_safe_remote_url($url) {
+    $url = esc_url_raw((string) $url);
+    if (!$url || !wp_http_validate_url($url)) return '';
+    $host = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
+    if (!$host || $host === 'localhost' || substr($host, -6) === '.local') return '';
+    if (filter_var($host, FILTER_VALIDATE_IP) && !filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return '';
+    return $url;
+}
+
 function mirrortalk_seo_confirm_link($url) {
-    $response = wp_remote_get($url, array(
+    $safe_url = mirrortalk_seo_safe_remote_url($url);
+    if (!$safe_url) return array('status' => 0, 'message' => 'Unsafe URL skipped.', 'checked' => time(), 'state' => 'unverified');
+    $response = wp_remote_get($safe_url, array(
         'timeout' => 6, 'redirection' => 4, 'limit_response_size' => 32768,
         'headers' => array('Range' => 'bytes=0-32767'),
         'user-agent' => 'MirrorTalkSEO/1.1; ' . home_url('/'),
@@ -631,7 +646,8 @@ function mirrortalk_seo_crawl() {
     $results = array_intersect_key($results, $links);
     foreach ($batch as $key) {
         $item = $links[$key];
-        $response = wp_remote_head($item['url'], array('timeout' => 3, 'redirection' => 2, 'user-agent' => 'MirrorTalkSEO/1.0; ' . home_url('/')));
+        $safe_url = mirrortalk_seo_safe_remote_url($item['url']);
+        $response = $safe_url ? wp_remote_head($safe_url, array('timeout' => 3, 'redirection' => 2, 'user-agent' => 'MirrorTalkSEO/1.0; ' . home_url('/'))) : new WP_Error('unsafe_url', __('Unsafe URL skipped.', 'astra-child'));
         $result = array('url' => esc_url_raw($item['url']), 'source' => $item['source'], 'status' => is_wp_error($response) ? 0 : wp_remote_retrieve_response_code($response), 'message' => is_wp_error($response) ? $response->get_error_message() : '', 'checked' => time());
         $result['state'] = mirrortalk_seo_link_state($result);
         // Many publishers reject HEAD while serving an ordinary browser GET.
@@ -672,7 +688,7 @@ add_action('save_post', function ($post_id) { if (!wp_is_post_revision($post_id)
 add_action('rest_api_init', function () {
     foreach (mirrortalk_seo_public_post_types() as $type) register_rest_field($type, 'mirror_talk_seo', array(
         'get_callback' => function ($object) { $experiment = ((array) get_option('mirrortalk_seo_experiments', array()))[$object['id']] ?? array(); return array('title' => get_post_meta($object['id'], '_mirrortalk_meta_title', true), 'description' => get_post_meta($object['id'], '_mirrortalk_meta_description', true), 'canonical' => get_permalink($object['id']), 'noindex' => (bool) get_post_meta($object['id'], '_mirrortalk_noindex', true), 'focus_keyword' => get_post_meta($object['id'], '_mirrortalk_focus_keyword', true), 'learning_status' => $experiment['status'] ?? 'observing'); },
-        'update_callback' => function ($value, $post) { if (!current_user_can('manage_mirrortalk_seo')) return new WP_Error('forbidden', __('SEO permission required.', 'astra-child')); foreach (array('title' => '_mirrortalk_meta_title', 'description' => '_mirrortalk_meta_description', 'noindex' => '_mirrortalk_noindex') as $key => $meta) if (array_key_exists($key, (array) $value)) update_post_meta($post->ID, $meta, $key === 'noindex' ? (bool) $value[$key] : sanitize_text_field($value[$key])); return true; },
+        'update_callback' => function ($value, $post) { if (!current_user_can('manage_mirrortalk_seo')) return new WP_Error('forbidden', __('SEO permission required.', 'astra-child')); $value = (array) $value; if (array_key_exists('title', $value) || array_key_exists('description', $value)) mirrortalk_seo_snapshot($post->ID); foreach (array('title' => '_mirrortalk_meta_title', 'description' => '_mirrortalk_meta_description', 'noindex' => '_mirrortalk_noindex') as $key => $meta) if (array_key_exists($key, $value)) { update_post_meta($post->ID, $meta, $key === 'noindex' ? (bool) $value[$key] : sanitize_text_field($value[$key])); if ($key === 'title' || $key === 'description') update_post_meta($post->ID, $meta . '_manual', '1'); } return true; },
         'schema' => array('type' => 'object', 'context' => array('view', 'edit')),
     ));
 });
@@ -711,11 +727,17 @@ function mirrortalk_seo_repair_media() {
 add_action('mirrortalk_seo_repair_media', function(){mirrortalk_runtime_run('media_alt_repair','mirrortalk_seo_repair_media',10*MINUTE_IN_SECONDS);});
 
 function mirrortalk_seo_description_candidate($post) {
+    $post = get_post($post);
+    if (!$post) return '';
+    if (function_exists('mirrortalk_serp_description')) {
+        $description = mirrortalk_serp_description($post);
+        if ($description !== '') return $description;
+    }
     $plain = trim(preg_replace('/\s+/', ' ', wp_strip_all_tags(strip_shortcodes($post->post_excerpt ?: $post->post_content))));
     if (strlen($plain) < 80) return '';
     $candidate = function_exists('mb_substr') ? mb_substr($plain, 0, 158) : substr($plain, 0, 158);
     if (strlen($plain) > strlen($candidate)) $candidate = preg_replace('/\s+\S*$/u', '', $candidate);
-    return rtrim($candidate, " \t\n\r\0\x0B,;:-") . (strlen($plain) > strlen($candidate) ? '…' : '');
+    return rtrim($candidate, " \t\n\r\0\x0B,;:-");
 }
 
 function mirrortalk_seo_autofill_metadata() {
@@ -744,7 +766,7 @@ function mirrortalk_seo_editorial_analysis($post) {
     if ($words < 500) $issues[] = __('Add a useful summary, key takeaways or transcript-derived context.', 'astra-child');
     if (!preg_match('/<h2\b/i', $post->post_content)) $issues[] = __('Add descriptive section headings for readers and search engines.', 'astra-child');
     if (!preg_match('/href=["\']' . preg_quote(home_url('/'), '/') . '/i', $post->post_content)) $issues[] = __('Add a relevant internal topic or episode link.', 'astra-child');
-    $description = wp_trim_words($plain, 26, '');
+    $description = mirrortalk_seo_description_candidate($post);
     return array('score' => max(0, 100 - count($issues) * 12), 'issues' => $issues, 'suggested_title' => $title, 'suggested_description' => $description, 'words' => $words);
 }
 

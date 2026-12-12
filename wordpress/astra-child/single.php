@@ -10,7 +10,7 @@ get_header();
     $topic_context = function_exists('mirrortalk_resolve_topic_context') ? mirrortalk_resolve_topic_context(get_the_ID()) : null;
     $section_label = $primary_category ? $primary_category[0]->name : __('Mirror Talk conversation', 'astra-child');
     if (in_array(strtolower($section_label), array('general', 'uncategorized'), true) && !empty($topic_context['label'])) $section_label = $topic_context['label'];
-    $reading_minutes = max(1, (int) ceil(str_word_count(wp_strip_all_tags(get_the_content())) / 220));
+    $reading_minutes = max(1, (int) ceil(str_word_count(wp_strip_all_tags((string) get_post_field('post_content', get_the_ID()))) / 220));
     $reading_label = sprintf(
         _n('%s minute read', '%s minute read', $reading_minutes, 'astra-child'),
         number_format_i18n($reading_minutes)
@@ -28,14 +28,14 @@ get_header();
                     <span><?php echo esc_html($reading_label); ?></span>
                 </div>
             </div>
-            <figure class="mt-reading__image mt-document-visual"><?php echo function_exists('mirrortalk_document_visual') ? mirrortalk_document_visual(get_the_ID(),'full',array('fetchpriority'=>'high')) : get_the_post_thumbnail(get_the_ID(),'full',array('fetchpriority'=>'high')); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></figure>
+            <figure class="mt-reading__image mt-document-visual"><?php echo function_exists('mirrortalk_document_visual') ? mirrortalk_document_visual(get_the_ID(),'full',array('fetchpriority'=>'high','loading'=>'eager')) : get_the_post_thumbnail(get_the_ID(),'full',array('fetchpriority'=>'high','loading'=>'eager')); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></figure>
         </header>
         <div class="mt-reading__body mt-reading__shell entry-content mt-editorial-content">
             <?php the_content(); ?>
             <?php wp_link_pages(); ?>
         </div>
         <?php if (!function_exists('mirrortalk_story_studio_replaces_listen_invitation') || !mirrortalk_story_studio_replaces_listen_invitation(get_the_ID())) : ?>
-            <div class="mt-reading__shell"><?php if (function_exists('mirrortalk_render_listen_invitation')) mirrortalk_render_listen_invitation('episode'); ?></div>
+            <div class="mt-reading__shell"><?php if (function_exists('mirrortalk_render_listen_invitation')) mirrortalk_render_listen_invitation('episode', get_the_ID()); ?></div>
         <?php endif; ?>
         <?php if (function_exists('mirrortalk_render_citation_brief')) mirrortalk_render_citation_brief(get_the_ID()); ?>
         <footer class="mt-reading__footer mt-reading__shell">

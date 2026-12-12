@@ -265,10 +265,12 @@ function ask_mirror_talk_enqueue_assets() {
     );
     
     // Core scripts
+    // The widget runtime is plain JavaScript; requiring jQuery only adds a
+    // render-blocking request to the heaviest page on the site.
     wp_enqueue_script(
         'ask-mirror-talk',
         $theme_uri . '/ask-mirror-talk.js',
-        array('jquery'),
+        array(),
         $version,
         true
     );
@@ -340,20 +342,16 @@ function ask_mirror_talk_pwa_head() {
     <!-- PWA Manifest — served dynamically from /manifest.json with correct icon URLs -->
     <link rel="manifest" href="/manifest.json?v=<?php echo esc_attr($ver); ?>">
 
-    <!-- Explicit viewport keeps iOS standalone/PWA rendering pinned to device width -->
-    <!-- maximum-scale=1 prevents unwanted zoom when focusing inputs (prevents PWA resize) -->
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <!-- Viewport is owned by header.php; do not emit a duplicate tag. -->
 
     <!-- Standard PWA meta tag (Android / Chrome) -->
-    <!-- theme-color matches the launch splash background so there is no colour mismatch -->
-    <!-- during app startup on Android (splash overlay uses this colour). -->
-    <meta name="theme-color" content="#f1ece4">
+    <!-- theme-color matches the dark editorial surface and launch splash. -->
+    <meta name="theme-color" content="#100d14">
     <meta name="mobile-web-app-capable" content="yes">
 
     <!-- Apple PWA meta tags — makes "Add to Home Screen" launch as a standalone app -->
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <!-- default gives a light status-bar that blends with our cream splash background -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Mirror Talk">
     <meta name="apple-touch-fullscreen" content="yes">
 
@@ -714,11 +712,20 @@ function ask_mirror_talk_ajax_handler() {
     // Direct API call to Railway (no WPGetAPI dependency)
     $api_url = 'https://ask-mirror-talk-production.up.railway.app/ask';
 
+    // Forward the visitor's address so the response service can apply fair
+    // per-visitor limits instead of one shared WordPress-server quota.
+    $client_ip = '';
+    foreach (array('HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR') as $server_key) {
+        if (empty($_SERVER[$server_key])) continue;
+        $candidate = trim(explode(',', (string) wp_unslash($_SERVER[$server_key]))[0]);
+        if (filter_var($candidate, FILTER_VALIDATE_IP)) { $client_ip = $candidate; break; }
+    }
+    $headers = array('Content-Type' => 'application/json');
+    if ($client_ip) $headers['X-Forwarded-For'] = $client_ip;
+
     $response = wp_remote_post($api_url, array(
-        'timeout' => 30,
-        'headers' => array(
-            'Content-Type' => 'application/json',
-        ),
+        'timeout' => 45,
+        'headers' => $headers,
         'body' => json_encode(array(
             'question' => $question
         ))
@@ -736,11 +743,22 @@ function ask_mirror_talk_ajax_handler() {
     $response_code = wp_remote_retrieve_response_code($response);
     $response_body = wp_remote_retrieve_body($response);
 
-    // Check for HTTP errors
+    // Check for HTTP errors. Preserve safe, user-facing guidance from the
+    // response service (for example crisis resources or a rate-limit message)
+    // instead of replacing every 4xx with a generic failure.
     if ($response_code !== 200) {
         error_log("Ask Mirror Talk API returned {$response_code}: {$response_body}");
+        $payload = json_decode((string) $response_body, true);
+        $detail = '';
+        if (is_array($payload)) {
+            if (isset($payload['detail']) && is_string($payload['detail'])) $detail = $payload['detail'];
+            elseif (isset($payload['message']) && is_string($payload['message'])) $detail = $payload['message'];
+            elseif (isset($payload['detail']['message']) && is_string($payload['detail']['message'])) $detail = $payload['detail']['message'];
+        }
+        $message = $detail ? wp_strip_all_tags($detail) : 'API returned an error. Please try again later.';
         wp_send_json_error(array(
-            'message' => 'API returned an error. Please try again later.'
+            'message' => $message,
+            'code'    => $response_code,
         ), $response_code);
     }
 

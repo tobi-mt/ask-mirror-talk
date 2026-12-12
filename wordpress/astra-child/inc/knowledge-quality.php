@@ -119,7 +119,9 @@ function mirrortalk_knowledge_graph($limit = 200) {
 }
 
 add_action('rest_api_init', function () {
-    register_rest_route('mirror-talk/v1', '/knowledge-graph', array('methods' => WP_REST_Server::READABLE, 'permission_callback' => '__return_true', 'callback' => function () { return rest_ensure_response(mirrortalk_knowledge_graph()); }));
+    // The graph contains editorial guest, source and quotation material. It is
+    // an internal intelligence artifact, not a public API.
+    register_rest_route('mirror-talk/v1', '/knowledge-graph', array('methods' => WP_REST_Server::READABLE, 'permission_callback' => function () { return current_user_can('manage_mirrortalk_seo'); }, 'callback' => function () { return rest_ensure_response(mirrortalk_knowledge_graph()); }));
     register_rest_route('mirror-talk/v1', '/ai-citations', array(
         array('methods' => WP_REST_Server::READABLE, 'permission_callback' => function () { return current_user_can('manage_mirrortalk_seo'); }, 'callback' => function () { return rest_ensure_response((array) get_option('mirrortalk_ai_citation_checks', array())); }),
         array('methods' => WP_REST_Server::CREATABLE, 'permission_callback' => function () { return current_user_can('manage_mirrortalk_seo'); }, 'callback' => function ($request) {
@@ -312,7 +314,11 @@ function mirrortalk_quality_scan($force = false) {
         if(!$profile||!wp_json_encode($profile))$issues[]=array('severity'=>'high','type'=>'invalid_schema','content'=>get_the_title($post),'detail'=>__('The citation profile could not be encoded safely.','astra-child'),'post_id'=>$post->ID);
         $permalink=get_permalink($post);
         if(function_exists('mirrortalk_learning_metrics')&&!empty($search_urls[untrailingslashit($permalink)])){$recent=mirrortalk_learning_metrics($permalink,gmdate('Y-m-d',strtotime('-17 days')),gmdate('Y-m-d',strtotime('-3 days')));$prior=mirrortalk_learning_metrics($permalink,gmdate('Y-m-d',strtotime('-31 days')),gmdate('Y-m-d',strtotime('-18 days')));if(($prior['impressions']??0)>=50&&($recent['impressions']??0)<$prior['impressions']*.7)$issues[]=array('severity'=>'medium','type'=>'declining_search','content'=>get_the_title($post),'detail'=>sprintf(__('Search impressions declined from %d to %d across comparable 14-day windows.','astra-child'),$prior['impressions'],$recent['impressions']),'post_id'=>$post->ID);}
+        if(function_exists('mirrortalk_serp_quality_issues'))foreach(mirrortalk_serp_quality_issues($post)as$serp_issue)$issues[]=$serp_issue;
     }
+    // Identical titles are a content-governance signal even before Search
+    // Console observes a shared query. They remain review-only.
+    if(function_exists('mirrortalk_serp_duplicate_clusters'))foreach(mirrortalk_serp_duplicate_clusters(40)as$cluster){$issues[]=array('severity'=>'medium','type'=>'duplicate_title','content'=>get_the_title((int)$cluster['post_ids'][0]),'detail'=>sprintf(_n('%d published documents share the same search title. Review consolidation; never merge automatically.','%d published documents share the same search title. Review consolidation; never merge automatically.',(int)$cluster['count'],'astra-child'),(int)$cluster['count']),'post_id'=>(int)$cluster['post_ids'][0]);}
     foreach((array)get_option('mirrortalk_link_health',array()) as $row)if(function_exists('mirrortalk_seo_link_state')&&mirrortalk_seo_link_state($row)==='broken')$issues[]=array('severity'=>'high','type'=>'broken_link','content'=>$row['source']??'','detail'=>$row['url']??'','post_id'=>url_to_postid($row['source']??''));
     if(function_exists('mirrortalk_intelligence_table')){
         global $wpdb; $table=mirrortalk_intelligence_table(); $slow=$wpdb->get_results("SELECT path,metric,ROUND(AVG(metric_value),0) average,COUNT(*) samples FROM {$table} WHERE event_name='web_vital' AND occurred_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 30 DAY) GROUP BY path,metric HAVING COUNT(*)>=5 AND ((metric='LCP' AND average>4000) OR (metric='INP' AND average>500) OR (metric='CLS' AND average>250))",ARRAY_A);

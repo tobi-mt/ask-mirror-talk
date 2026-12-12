@@ -14,37 +14,37 @@ function mirrortalk_topic_map() {
     return array(
         'purpose' => array(
             'label' => __('Purpose', 'astra-child'),
-            'description' => __('Direction, calling and the work of living with intention.', 'astra-child'),
+            'description' => __('Direction, calling and the work of living with intention. Explore conversations about meaning, purpose and the next step that fits your life.', 'astra-child'),
             'keywords' => array('purpose', 'calling', 'meaning', 'direction', 'career'),
             'prompt' => __('What is this season teaching me about purpose and my next meaningful step?', 'astra-child'),
         ),
         'resilience' => array(
             'label' => __('Resilience', 'astra-child'),
-            'description' => __('Courage, recovery and steadiness through difficult seasons.', 'astra-child'),
+            'description' => __('Courage, recovery and steadiness through difficult seasons. Explore grounded conversations about adversity, strength and finding a way through.', 'astra-child'),
             'keywords' => array('resilience', 'courage', 'adversity', 'recovery', 'strength'),
             'prompt' => __('How can I meet this difficult season with courage without ignoring what I feel?', 'astra-child'),
         ),
         'relationships' => array(
             'label' => __('Relationships', 'astra-child'),
-            'description' => __('Honest connection, communication, trust and healthy boundaries.', 'astra-child'),
+            'description' => __('Honest connection, communication, trust and healthy boundaries. Explore thoughtful conversations about love, family, friendship and self-respect.', 'astra-child'),
             'keywords' => array('relationship', 'relationships', 'love', 'communication', 'boundaries'),
             'prompt' => __('What would a healthier and more honest way of relating look like here?', 'astra-child'),
         ),
         'faith' => array(
             'label' => __('Faith & spirituality', 'astra-child'),
-            'description' => __('Spiritual grounding, surrender, hope and inner formation.', 'astra-child'),
+            'description' => __('Spiritual grounding, surrender, hope and inner formation. Explore conversations about faith, doubt, prayer and living with deeper trust.', 'astra-child'),
             'keywords' => array('faith', 'spiritual', 'spirituality', 'god', 'surrender'),
             'prompt' => __('How might faith and honest reflection help me see this situation differently?', 'astra-child'),
         ),
         'healing' => array(
             'label' => __('Healing', 'astra-child'),
-            'description' => __('Gentle conversations about grief, change, forgiveness and wholeness.', 'astra-child'),
+            'description' => __('Gentle conversations about grief, change, forgiveness and wholeness. Explore grounded reflections on trauma, recovery and caring for yourself.', 'astra-child'),
             'keywords' => array('healing', 'grief', 'trauma', 'forgiveness', 'change'),
             'prompt' => __('What might healing ask me to acknowledge, release or approach with more compassion?', 'astra-child'),
         ),
         'leadership' => array(
             'label' => __('Leadership', 'astra-child'),
-            'description' => __('Leading with clarity, service, integrity and humanity.', 'astra-child'),
+            'description' => __('Leading with clarity, service, integrity and humanity. Explore conversations about leadership, work, influence and building something that lasts.', 'astra-child'),
             'keywords' => array('leadership', 'leader', 'business', 'success', 'work'),
             'prompt' => __('What would it mean to lead this next step with clarity, integrity and care?', 'astra-child'),
         ),

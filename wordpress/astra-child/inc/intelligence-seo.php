@@ -129,7 +129,7 @@ function mirrortalk_seo_title_parts($parts) {
     if (get_query_var('mirror_topic')) {
         $map = mirrortalk_topic_map();
         $topic = $map[get_query_var('mirror_topic')] ?? null;
-        if ($topic) $parts['title'] = sprintf(__('%s Conversations & Podcast Episodes', 'astra-child'), $topic['label']);
+        if ($topic) $parts['title'] = sprintf(__('%s Conversations', 'astra-child'), $topic['label']);
     }
     return $parts;
 }
@@ -149,7 +149,7 @@ function mirrortalk_authoritative_document_title($title) {
     if (get_query_var('mirror_blog')) return __('Conversations and Podcast Insights | Mirror Talk', 'astra-child');
     if (get_query_var('mirror_topic')) {
         $map = mirrortalk_topic_map(); $topic = $map[get_query_var('mirror_topic')] ?? null;
-        if ($topic) return sprintf(__('%s Conversations and Podcast Episodes | Mirror Talk', 'astra-child'), $topic['label']);
+        if ($topic) return sprintf(__('%s Conversations | Mirror Talk', 'astra-child'), $topic['label']);
     }
     if (is_singular()) {
         $custom = trim((string) get_post_meta(get_queried_object_id(), '_mirrortalk_meta_title', true));
@@ -386,6 +386,7 @@ function mirrortalk_render_sitemap() {
         home_url('/listen-connect/') => array('modified' => gmdate('c')),
     );
     $posts = get_posts(array('post_type' => array('post', 'page'), 'post_status' => 'publish', 'numberposts' => -1, 'orderby' => 'modified', 'order' => 'DESC'));
+    $redirects = (array) get_option('mirrortalk_redirects', array());
     $latest_modified = $posts ? get_post_modified_time('c', true, $posts[0]) : gmdate('c');
     $urls[home_url('/')]['modified'] = $latest_modified;
     $urls[home_url('/blog/')]['modified'] = $latest_modified;
@@ -393,6 +394,8 @@ function mirrortalk_render_sitemap() {
         if (get_post_meta($post->ID, '_mirrortalk_noindex', true)) continue;
         $permalink = get_permalink($post);
         if (!$permalink) continue;
+        $path = wp_make_link_relative($permalink);
+        if (isset($redirects[$path]) || isset($redirects[trailingslashit($path)])) continue;
         $image = mirrortalk_social_image($post->ID);
         $urls[$permalink] = array('modified' => get_post_modified_time('c', true, $post), 'image' => $image['url']);
     }

@@ -93,6 +93,11 @@ function mirrortalk_serp_trim_words($text, $max) {
     $slice = mirrortalk_serp_trim_end($slice);
     $words = preg_split('/\s+/u', (string) $slice);
     while (count($words) > 4 && mirrortalk_serp_dangling(implode(' ', $words))) array_pop($words);
+    // A clipped title/description should not stop on a preposition. This also
+    // catches fragments such as "Rebuilding Your Life After" that the core
+    // stopword list cannot safely classify on its own.
+    $prepositions = array('after','before','over','under','through','between','against','without','within','during','across','beyond','toward','upon','from','with','into','onto','about','for','of','to','in','on','at','by');
+    while (count($words) > 3 && in_array(strtolower(end($words)), $prepositions, true)) array_pop($words);
     return mirrortalk_serp_trim_end(implode(' ', $words));
 }
 
@@ -271,6 +276,13 @@ function mirrortalk_serp_description_output($value, $post_id = 0) {
         $fresh = mirrortalk_serp_description($post_id);
         if ($fresh !== '') return $fresh;
     }
+    if (mirrortalk_serp_strlen($plain) > 165) {
+        $clipped = mirrortalk_serp_clause_trim($plain, MIRRORTALK_SERP_DESC_MAX - 1);
+        if ($clipped === '') $clipped = mirrortalk_serp_trim_words($plain, MIRRORTALK_SERP_DESC_MAX - 1);
+        $clipped = rtrim($clipped, " \t\n\r\0\x0B,;:—–-");
+        if ($clipped !== '' && !preg_match('/[.!?]$/u', $clipped)) $clipped .= '.';
+        if ($clipped !== '') return $clipped;
+    }
     return $plain;
 }
 
@@ -282,12 +294,38 @@ function mirrortalk_serp_title_output($value, $post_id = 0) {
     $has_suffix = substr($value, -strlen($suffix)) === $suffix;
     $core = $has_suffix ? substr($value, 0, -strlen($suffix)) : $value;
     $core = mirrortalk_serp_trim_end($core);
+    if (mirrortalk_serp_title_is_truncated($value, $post_id)) {
+        $source = $post_id ? get_the_title($post_id) : $core;
+        $fresh = mirrortalk_serp_title($source);
+        if ($fresh !== '') return $fresh;
+    }
     $budget = MIRRORTALK_SERP_TITLE_LIMIT - mirrortalk_serp_strlen($suffix);
     if ($has_suffix && mirrortalk_serp_strlen($value) <= MIRRORTALK_SERP_TITLE_LIMIT && !mirrortalk_serp_dangling($core)) return $value;
     if (stripos($core, 'Mirror Talk') !== false && !mirrortalk_serp_dangling($core)) return mirrortalk_serp_strlen($core) <= MIRRORTALK_SERP_TITLE_LIMIT ? $core : mirrortalk_serp_trim_words($core, MIRRORTALK_SERP_TITLE_LIMIT);
     if (!$has_suffix && mirrortalk_serp_strlen($core) <= $budget && !mirrortalk_serp_dangling($core)) return $core . $suffix;
     $fresh = mirrortalk_serp_title($core);
     return $fresh !== '' ? $fresh : $value;
+}
+
+function mirrortalk_serp_title_is_truncated($title, $post_id = 0) {
+    $title = trim((string) $title);
+    if ($title === '') return false;
+    $suffix = MIRRORTALK_SERP_TITLE_SUFFIX;
+    $core = $title;
+    if (substr($core, -strlen($suffix)) === $suffix) $core = substr($core, 0, -strlen($suffix));
+    // Check the raw value before trim_end removes an unmatched opening bracket.
+    if (mirrortalk_serp_unmatched_open($core)) return true;
+    $core = mirrortalk_serp_trim_end($core);
+    if ($post_id) {
+        $post_title = mirrortalk_serp_trim_end(get_the_title($post_id));
+        if ($post_title !== '' && mirrortalk_serp_strlen($core) < mirrortalk_serp_strlen($post_title) && stripos($post_title, $core) === 0) {
+            $words = preg_split('/\s+/u', $core);
+            $last = strtolower(preg_replace('/[^\p{L}\p{N}]+$/u', '', (string) end($words)));
+            $weak = array('after','before','over','under','through','between','against','without','within','during','across','beyond','toward','upon','from','with','into','onto','about','for','of','to','in','on','at','by','and','or','the','a','an','your','my','our','their','this','that','what','how','why','when','where','who');
+            if (in_array($last, $weak, true)) return true;
+        }
+    }
+    return false;
 }
 
 function mirrortalk_serp_title_key($title) {
@@ -297,6 +335,13 @@ function mirrortalk_serp_title_key($title) {
 }
 
 /** Exact-title clusters across the full published catalogue. */
+function mirrortalk_serp_is_redirect_source($post_id) {
+    $path = wp_make_link_relative((string) get_permalink($post_id));
+    if (!$path) return false;
+    $redirects = (array) get_option('mirrortalk_redirects', array());
+    return isset($redirects[$path]) || isset($redirects[trailingslashit($path)]);
+}
+
 function mirrortalk_serp_duplicate_clusters($limit = 100) {
     $posts = get_posts(array(
         'post_type' => 'post',
@@ -307,8 +352,10 @@ function mirrortalk_serp_duplicate_clusters($limit = 100) {
         'fields' => 'ids',
     ));
     $groups = array();
+    $redirects = (array) get_option('mirrortalk_redirects', array());
     foreach ($posts as $post_id) {
         if (get_post_meta($post_id, '_mirrortalk_noindex', true)) continue;
+        if (mirrortalk_serp_is_redirect_source($post_id)) continue;
         $key = mirrortalk_serp_title_key(get_the_title($post_id));
         if ($key === '' || strlen($key) < 12) continue;
         $groups[$key][] = (int) $post_id;
@@ -345,12 +392,14 @@ function mirrortalk_serp_audit_summary($fresh = false) {
     $rows = mirrortalk_serp_catalogue();
     $summary = array(
         'time' => time(),
-        'checked' => count($rows),
+        'checked' => 0,
         'description_issues' => 0,
         'title_issues' => 0,
         'samples' => array(),
     );
     foreach ($rows as $row) {
+        if (mirrortalk_serp_is_redirect_source((int) $row['ID'])) continue;
+        $summary['checked']++;
         $description = (string) ($row['description'] ?? '');
         $title = (string) ($row['title'] ?? '');
         $description_bad = $description === ''
@@ -360,7 +409,7 @@ function mirrortalk_serp_audit_summary($fresh = false) {
         $title_core = $title;
         $suffix = MIRRORTALK_SERP_TITLE_SUFFIX;
         if (substr($title_core, -strlen($suffix)) === $suffix) $title_core = substr($title_core, 0, -strlen($suffix));
-        $title_bad = $title !== '' && (mirrortalk_serp_dangling($title_core) || mirrortalk_serp_strlen($title) > MIRRORTALK_SERP_TITLE_LIMIT);
+        $title_bad = $title !== '' && (mirrortalk_serp_dangling($title_core) || mirrortalk_serp_strlen($title) > MIRRORTALK_SERP_TITLE_LIMIT || mirrortalk_serp_title_is_truncated($title, (int) $row['ID']));
         if ($description_bad) $summary['description_issues']++;
         if ($title_bad) $summary['title_issues']++;
         if (($description_bad || $title_bad) && count($summary['samples']) < 25) {
@@ -373,7 +422,7 @@ function mirrortalk_serp_audit_summary($fresh = false) {
             );
         }
     }
-    $summary['duplicate_clusters'] = mirrortalk_serp_duplicate_clusters(50);
+    $summary['duplicate_clusters'] = mirrortalk_serp_duplicate_clusters(500);
     $summary['duplicates'] = count($summary['duplicate_clusters']);
     set_transient('mirrortalk_serp_audit', $summary, 10 * MINUTE_IN_SECONDS);
     return $summary;
@@ -381,6 +430,7 @@ function mirrortalk_serp_audit_summary($fresh = false) {
 
 /** Issues consumed by the continuous quality guardian. */
 function mirrortalk_serp_quality_issues($post) {
+    if (mirrortalk_serp_is_redirect_source($post->ID)) return array();
     $issues = array();
     $title = (string) get_post_meta($post->ID, '_mirrortalk_meta_title', true);
     $description = (string) get_post_meta($post->ID, '_mirrortalk_meta_description', true);
@@ -392,7 +442,7 @@ function mirrortalk_serp_quality_issues($post) {
     $title_core = $title;
     $suffix = MIRRORTALK_SERP_TITLE_SUFFIX;
     if (substr($title_core, -strlen($suffix)) === $suffix) $title_core = substr($title_core, 0, -strlen($suffix));
-    if ($title !== '' && mirrortalk_serp_dangling($title_core)) {
+    if ($title !== '' && (mirrortalk_serp_dangling($title_core) || mirrortalk_serp_title_is_truncated($title, $post->ID))) {
         $issues[] = array('severity' => 'medium', 'type' => 'dangling_title', 'content' => get_the_title($post), 'detail' => sprintf(__('The search title ends on an unfinished word: “%s”.', 'astra-child'), $title), 'post_id' => $post->ID);
     } elseif ($title !== '' && mirrortalk_serp_strlen($title) > MIRRORTALK_SERP_TITLE_LIMIT) {
         $issues[] = array('severity' => 'low', 'type' => 'long_title', 'content' => get_the_title($post), 'detail' => sprintf(__('The search title is %d characters and may truncate.', 'astra-child'), mirrortalk_serp_strlen($title)), 'post_id' => $post->ID);
@@ -404,6 +454,7 @@ function mirrortalk_serp_quality_issues($post) {
 function mirrortalk_serp_repair_post($post_id) {
     $post = get_post($post_id);
     if (!$post || $post->post_status !== 'publish' || !in_array($post->post_type, array('post', 'page'), true)) return 'skipped';
+    if (mirrortalk_serp_is_redirect_source($post_id)) return 'skipped';
     if (get_post_meta($post_id, '_mirrortalk_seo_auto_lock', true)) return 'locked';
     $decisions = (array) get_post_meta($post_id, '_mt_composer_decisions', true);
     $changed = array();
@@ -418,7 +469,7 @@ function mirrortalk_serp_repair_post($post_id) {
     $suffix = MIRRORTALK_SERP_TITLE_SUFFIX;
     if (substr($title_core, -strlen($suffix)) === $suffix) $title_core = substr($title_core, 0, -strlen($suffix));
     $title_editorial = (($decisions['search_title']['status'] ?? '') === 'editorial') || get_post_meta($post_id, '_mirrortalk_meta_title_manual', true);
-    $title_bad = $title === '' || mirrortalk_serp_dangling($title_core) || mirrortalk_serp_strlen($title) > MIRRORTALK_SERP_TITLE_LIMIT;
+    $title_bad = $title === '' || mirrortalk_serp_dangling($title_core) || mirrortalk_serp_strlen($title) > MIRRORTALK_SERP_TITLE_LIMIT || mirrortalk_serp_title_is_truncated($title, $post_id);
     $fresh_title = '';
     if ($title_bad && !$title_editorial) {
         $candidate = mirrortalk_serp_title($title !== '' ? $title_core : get_the_title($post));
@@ -617,6 +668,55 @@ add_action('admin_post_mirrortalk_serp_restore_post', 'mirrortalk_serp_restore_p
  * Admin panel
  * ---------------------------------------------------------------------- */
 
+/** Create reversible 301 rewrites for exact-title duplicate posts. */
+function mirrortalk_serp_consolidate_duplicates($dry_run = false) {
+    $clusters = mirrortalk_serp_duplicate_clusters(500);
+    $redirects = (array) get_option('mirrortalk_redirects', array());
+    $log = (array) get_option('mirrortalk_duplicate_consolidation_log', array());
+    $created = 0; $skipped = 0; $details = array();
+    foreach ($clusters as $cluster) {
+        $ids = array_map('intval', (array) ($cluster['post_ids'] ?? array()));
+        if (count($ids) < 2) continue;
+        $primary = 0;
+        foreach ($ids as $id) {
+            if (substr((string) get_post_field('post_name', $id), -2) === '-2') { $primary = $id; break; }
+        }
+        if (!$primary) {
+            usort($ids, function ($a, $b) { return strtotime((string) get_post_field('post_date', $a)) <=> strtotime((string) get_post_field('post_date', $b)); });
+            $primary = $ids[0];
+        }
+        $target = get_permalink($primary);
+        if (!$target) continue;
+        foreach ($ids as $id) {
+            if ($id === $primary) continue;
+            $path = wp_make_link_relative((string) get_permalink($id));
+            if (!$path || isset($redirects[$path]) || isset($redirects[trailingslashit($path)])) { $skipped++; continue; }
+            if (!$dry_run) {
+                $redirects[$path] = array('target' => $target, 'code' => 301, 'hits' => 0, 'created' => time(), 'automatic' => true, 'reason' => 'duplicate_title_consolidation');
+            }
+            $created++;
+            $details[] = $path . ' -> ' . $target;
+        }
+    }
+    if (!$dry_run && $created) {
+        update_option('mirrortalk_redirects', $redirects, false);
+        $log[] = array('time' => time(), 'created' => $created, 'skipped' => $skipped, 'details' => array_slice($details, 0, 500));
+        update_option('mirrortalk_duplicate_consolidation_log', array_slice($log, -20), false);
+        if (function_exists('mirrortalk_flush_discovery_documents')) mirrortalk_flush_discovery_documents();
+        if (function_exists('mirrortalk_quality_scan')) mirrortalk_quality_scan(true);
+    }
+    return array('created' => $created, 'skipped' => $skipped, 'dry_run' => $dry_run);
+}
+
+function mirrortalk_serp_consolidate_action() {
+    if (!current_user_can('manage_mirrortalk_seo')) wp_die(esc_html__('You cannot consolidate duplicates.', 'astra-child'));
+    check_admin_referer('mirrortalk_serp_consolidate_duplicates');
+    mirrortalk_serp_consolidate_duplicates(false);
+    wp_safe_redirect(add_query_arg(array('page' => 'mirror-talk-intelligence', 'mt_serp' => 'consolidated'), admin_url('admin.php')) . '#search-metadata');
+    exit;
+}
+add_action('admin_post_mirrortalk_serp_consolidate_duplicates', 'mirrortalk_serp_consolidate_action');
+
 function mirrortalk_serp_metadata_panel() {
     if (!current_user_can('manage_mirrortalk_seo')) return;
     $audit = mirrortalk_serp_audit_summary();
@@ -624,7 +724,7 @@ function mirrortalk_serp_metadata_panel() {
     $last = (array) get_option('mirrortalk_serp_repair_last', array());
     $remaining = empty($queue['ids']) ? 0 : max(0, count((array) $queue['ids']) - (int) ($queue['offset'] ?? 0));
     $log = array_reverse((array) get_option('mirrortalk_serp_repair_log', array()));
-    echo '<section id="search-metadata" class="mti-panel"><header><div><p class="mti-kicker">SEARCH METADATA</p><h2>' . esc_html__('Complete titles and descriptions', 'astra-child') . '</h2><p>' . esc_html__('Search-result copy is rebuilt from the document itself when an earlier trim left a sentence unfinished. Every change is snapshotted and reversible; URLs, canonicals, quotations and body copy are never changed.', 'astra-child') . '</p></div><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_start">' . wp_nonce_field('mirrortalk_serp_repair_start', '_wpnonce', true, false) . '<button type="submit" class="button button-secondary">' . esc_html__('Repair search metadata', 'astra-child') . '</button>' . '</form>' . ($remaining > 0 ? '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_continue">' . wp_nonce_field('mirrortalk_serp_repair_continue', '_wpnonce', true, false) . '<button type="submit" class="button">' . esc_html__('Continue repair', 'astra-child') . '</button></form>' : '') . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_restore_false_positives">' . wp_nonce_field('mirrortalk_serp_restore_false_positives', '_wpnonce', true, false) . '<button type="submit" class="button">' . esc_html__('Restore false-positive titles', 'astra-child') . '</button></form>' . '</header>';
+    echo '<section id="search-metadata" class="mti-panel"><header><div><p class="mti-kicker">SEARCH METADATA</p><h2>' . esc_html__('Complete titles and descriptions', 'astra-child') . '</h2><p>' . esc_html__('Search-result copy is rebuilt from the document itself when an earlier trim left a sentence unfinished. Every change is snapshotted and reversible; URLs, canonicals, quotations and body copy are never changed.', 'astra-child') . '</p></div><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_start">' . wp_nonce_field('mirrortalk_serp_repair_start', '_wpnonce', true, false) . '<button type="submit" class="button button-secondary">' . esc_html__('Repair search metadata', 'astra-child') . '</button>' . '</form>' . ($remaining > 0 ? '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_repair_continue">' . wp_nonce_field('mirrortalk_serp_repair_continue', '_wpnonce', true, false) . '<button type="submit" class="button">' . esc_html__('Continue repair', 'astra-child') . '</button></form>' : '') . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="mirrortalk_serp_restore_false_positives">' . wp_nonce_field('mirrortalk_serp_restore_false_positives', '_wpnonce', true, false) . '<button type="submit" class="button">' . esc_html__('Restore false-positive titles', 'astra-child') . '</button></form>' . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" onsubmit="return confirm(\'Create reversible 301 rewrites from duplicate exact-title URLs to the -2 canonical page? Posts are not deleted and rules can be removed in the redirect manager.\');"><input type="hidden" name="action" value="mirrortalk_serp_consolidate_duplicates">' . wp_nonce_field('mirrortalk_serp_consolidate_duplicates', '_wpnonce', true, false) . '<button type="submit" class="button button-primary">' . esc_html__('Consolidate exact-title duplicates', 'astra-child') . '</button></form>' . '</header>';
     echo '<div class="mti-cards mti-cards--compact"><article><small>' . esc_html__('Descriptions to repair', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['description_issues'])) . '</strong><span>' . esc_html__('of ' . number_format_i18n((int) $audit['checked']) . ' published documents', 'astra-child') . '</span></article>';
     echo '<article><small>' . esc_html__('Titles to repair', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['title_issues'])) . '</strong><span>' . esc_html__('unfinished or over 60 characters', 'astra-child') . '</span></article>';
     echo '<article><small>' . esc_html__('Duplicate title clusters', 'astra-child') . '</small><strong>' . esc_html(number_format_i18n((int) $audit['duplicates'])) . '</strong><span>' . esc_html__('review only; never auto-merged', 'astra-child') . '</span></article>';

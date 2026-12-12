@@ -106,3 +106,30 @@ def test_public_ajax_preview_and_answer_output_are_hardened():
     assert "$headers['X-Mirror-Proxy-Secret'] = $proxy_secret" in widget
     # Remote answer text is escaped before the markdown subset runs.
     assert "text = escapeHtml(text);" in script
+
+
+def test_title_truncation_detects_true_fragments_only():
+    module = (THEME / "inc" / "serp-metadata.php").read_text()
+    assert "function mirrortalk_serp_title_is_truncated" in module
+    assert "mirrortalk_serp_unmatched_open($core)" in module
+    assert "$weak = array(" in module
+    assert "unmatched opening bracket" in module
+
+
+def test_duplicate_consolidation_is_reversible_and_redirect_source_aware():
+    module = (THEME / "inc" / "serp-metadata.php").read_text()
+    assert "function mirrortalk_serp_consolidate_duplicates" in module
+    assert "duplicate_title_consolidation" in module
+    assert "function mirrortalk_serp_is_redirect_source" in module
+    assert "check_admin_referer('mirrortalk_serp_consolidate_duplicates')" in module
+    assert "update_option('mirrortalk_redirects'" in module
+    assert "mirrortalk_duplicate_consolidation_log" in module
+
+
+def test_topic_titles_fit_and_sitemap_skips_redirect_sources():
+    core = (THEME / "inc" / "intelligence-seo.php").read_text()
+    journey = (THEME / "inc" / "journey.php").read_text()
+    assert "%s Conversations | Mirror Talk" in core
+    assert "isset($redirects[$path])" in core
+    assert "Explore conversations about meaning" in journey
+    assert "Explore grounded reflections on trauma" in journey

@@ -113,3 +113,19 @@ copy from the document itself:
 No URL, canonical, quotation, transcript, claim, credential or editorial body is
 changed by the metadata repair. Every automated copy change is snapshotted and
 reversible.
+
+## Final whole-site regression pass
+
+- Consolidated 156 exact-title duplicate clusters with reversible 301 rewrites to the
+  `-2` canonical pages. No posts were deleted. The sitemap dropped from 940 to 784
+  canonical URLs and the duplicate-cluster count is now zero.
+- The metadata audit ignores redirect-source posts, so its counts describe canonical
+  public pages only.
+- Topic-hub titles now fit one search-result line; topic descriptions run 136–141
+  characters.
+- Repaired seven genuinely truncated titles. Seven manually locked titles remain for
+  editorial review rather than being overwritten.
+- Replaced the homepage `↗` character with the ASCII-safe `&nearr;` entity to prevent
+  editor-encoding mojibake.
+- Full crawl: 784/784 canonical URLs healthy, zero PHP errors, missing metadata,
+  schema failures, alt-text gaps or encoding artifacts. 331 tests pass; live gate passes.

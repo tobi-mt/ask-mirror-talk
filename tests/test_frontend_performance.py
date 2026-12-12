@@ -75,3 +75,6 @@ def test_fixed_player_does_not_cover_footer_or_ask_surface():
     assert "@media (max-width: 900px)" in css
     assert "text-shadow: 0 2px 18px rgba(0,0,0,.55)" in css
     assert "is_page('ask-mirror-talk')" in listen
+    assert "@media (max-width: 400px)" in css
+    assert ".mt-ask-dock { display: none !important; }" in css
+    assert ".mt-listen { left: auto !important; right: 12px !important; }" in css

@@ -2408,3 +2408,8 @@ body:has(.mt-topic-hub) .site-content > .ast-container > h1:first-child { displa
   }
   .mt-feature__content h3 { text-shadow: 0 2px 18px rgba(0,0,0,.55); }
 }
+
+@media (max-width: 400px) {
+  .mt-ask-dock { display: none !important; }
+  .mt-listen { left: auto !important; right: 12px !important; }
+}

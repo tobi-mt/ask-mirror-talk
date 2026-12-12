@@ -1,4 +1,6 @@
-# Mirror Talk 8.53.2 — Runtime, INP, search intelligence and Growth Studio
+# Mirror Talk 8.54.0 — Runtime, INP, search intelligence and Growth Studio
+
+> Current release: **8.54.0** (supersedes 8.53.2).
 
 ## Growth Studio
 

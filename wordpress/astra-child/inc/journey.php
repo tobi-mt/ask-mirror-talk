@@ -482,7 +482,7 @@ function mirrortalk_autonomy_page() {
         $item_post_id = (int) ($item['post_id'] ?? 0);
         if ($item_post_id && get_post_status($item_post_id) === 'publish' && !mirrortalk_autonomy_post_locked($item_post_id)) {
             $apply_url = wp_nonce_url(add_query_arg(array('action' => 'mirrortalk_autonomy_apply', 'post_id' => $item_post_id), admin_url('admin-post.php')), 'mirrortalk_autonomy_apply_' . $item_post_id);
-            $target_html .= ' <a class="button button-small" href="' . esc_url($apply_url) . '" onclick="return confirm(\'' . esc_js(__('Apply a reversible metadata/taxonomy refresh to this page? A snapshot is recorded first.', 'astra-child')) . '\')">' . esc_html__('Apply safe refresh', 'astra-child') . '</a>';
+            $target_html .= ' <a class="button button-small" href="' . esc_url($apply_url) . '" onclick="return confirm(\'' . esc_js(__('Apply a reversible metadata/taxonomy refresh to this page? A snapshot is recorded first.', 'astra-child')) . '\')">' . esc_html__('Apply metadata refresh', 'astra-child') . '</a>';
         }
         echo '<tr><td><span class="mtl-badge ' . esc_attr($badge) . '">' . esc_html(ucfirst($type)) . '</span><br><small>' . esc_html((string) ($item['source'] ?? '')) . '</small></td><td>' . $target_html . '</td><td>' . esc_html((string) ($item['evidence'] ?? '')) . '</td><td>' . esc_html((string) ($item['action'] ?? '')) . '</td><td><span class="mtl-badge ' . (!empty($item['auto']) ? 'is-safe' : 'is-review') . '">' . (!empty($item['auto']) ? esc_html__('Safe auto', 'astra-child') : esc_html__('Review', 'astra-child')) . '</span><br><small>' . esc_html(sprintf(__('%d%% confidence', 'astra-child'), round((float) ($item['confidence'] ?? 0) * 100))) . '</small></td></tr>';
     }

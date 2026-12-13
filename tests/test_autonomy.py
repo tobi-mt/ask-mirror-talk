@@ -60,4 +60,4 @@ def test_learning_loop_never_claims_to_rewrite_body_copy():
     assert "does not rewrite body copy" in journey
     assert "It never publishes, deletes, rewrites body copy or changes redirects." in journey
     assert "Spotify and quality findings are prioritised for editorial review" in journey
-    assert "Apply safe refresh" in journey
+    assert "Apply metadata refresh" in journey
